@@ -168,6 +168,11 @@ def submit_task(
             deduplicated=True,
         )
 
+    if task.status == "proposed":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Task is not approved by parent yet")
+    if task.status == "verified":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Task already verified")
+
     rule = get_or_create_reward_rule(db, task.child_id)
     clean_evidence_ref = (body.evidence_ref or "").strip()
     if clean_evidence_ref.endswith(".enc"):

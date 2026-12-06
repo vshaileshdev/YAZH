@@ -282,7 +282,7 @@
       el.innerHTML = order.map(slot => `
         <div class="podium-slot ${slot.cls}">
           <div class="podium-num num">${slot.e.rank}</div>
-          <div>${slot.e.name}</div>
+          <div>${esc(slot.e.name)}</div>
           <div class="num">${slot.e.points_balance} pts</div>
         </div>
       `).join('');
@@ -517,7 +517,9 @@
       } catch (e) { toast(e.message, 'err'); }
     }
 
-    function pickQuizOption(taskId, optionText) {
+    function pickQuizOptionEl(btn) {
+      const taskId = btn.getAttribute('data-task');
+      const optionText = btn.getAttribute('data-opt') || '';
       const el = document.getElementById(`ans-${taskId}`);
       if (el) el.value = optionText;
     }
@@ -532,7 +534,7 @@
           const descHtml = t.description ? `<div class="muted" style="margin-top:4px;">${esc(t.description)}</div>` : '';
           const qPrompt = q ? `<div style="margin-top:6px;font-weight:700;">Quiz: ${esc(q.prompt)}</div>` : '';
           const optsHtml = (q && Array.isArray(q.options) && q.options.length)
-            ? `<div class="mood-grid" style="margin-top:6px;">${q.options.map(o => `<button type="button" class="mood-btn" onclick='pickQuizOption("${t.id}", ${JSON.stringify(String(o))})'>${esc(o)}</button>`).join('')}</div>`
+            ? `<div class="mood-grid" style="margin-top:6px;">${q.options.map(o => `<button type="button" class="mood-btn" data-task="${esc(t.id)}" data-opt="${esc(o)}" onclick="pickQuizOptionEl(this)">${esc(o)}</button>`).join('')}</div>`
             : '';
           const canSubmit = t.status === 'approved' || t.status === 'in_progress';
           const statusCls = t.status === 'verified' ? 'ok' : (t.status === 'submitted' ? 'warn' : '');

@@ -228,3 +228,71 @@ def test_voice_session_end_jwt_and_gemini_verifier(monkeypatch):
     assert sub.status_code == 200
     assert sub.json()["parent_decision"] == "approved"
     assert sub.json()["points_awarded"] == 15
+
+
+def test_prevent_point_farming_and_proposed_task_submission():
+    p_headers, c_headers, child_id = _setup_parent_child()
+
+    # 1. Proposed (unapproved) AI plan task cannot be submitted directly by child
+    plan = client.post(f"/api/v1/children/{child_id}/ai-plan/generate", headers=p_headers).json()
+    proposed_id = plan[0]["id"]
+    early_sub = client.post(
+        f"/api/v1/tasks/{proposed_id}/submit",
+        headers=c_headers,
+        json={"client_uuid": "farm-early-1", "answer_text": "14"},
+    )
+    assert early_sub.status_code == 400
+
+    # 2. Already-verified task cannot be re-submitted with a new client_uuid to farm points
+    t = client.post(
+        f"/api/v1/children/{child_id}/tasks",
+        headers=p_headers,
+        json={
+            "title": "One-Time Quiz",
+            "category": "learning",
+            "verification_type": "auto",
+            "points": 20,
+            "questions": [{"prompt": "2 + 2?", "options": ["3", "4"], "correct_answer": "4"}],
+        },
+    ).json()
+    first = client.post(
+        f"/api/v1/tasks/{t['id']}/submit",
+        headers=c_headers,
+        json={"client_uuid": "farm-once-1", "answer_text": "4"},
+    )
+    assert first.status_code == 200
+    assert first.json()["points_awarded"] == 20
+
+    replay = client.post(
+        f"/api/v1/tasks/{t['id']}/submit",
+        headers=c_headers,
+        json={"client_uuid": "farm-twice-2", "answer_text": "4"},
+    )
+    assert replay.status_code == 409
+
+    # 3. Webhook submit_answer also blocks already-verified tasks & rejects invalid task_id with 400
+    sess = client.post(f"/api/v1/children/{child_id}/voice/session", headers=c_headers).json()
+    wh_dup = client.post(
+        "/api/v1/webhooks/elevenlabs/tool",
+        headers={"X-Webhook-Secret": "phase2b-test-secret"},
+        json={
+            "tool_call_id": "tc-dup",
+            "tool_name": "submit_answer",
+            "parameters": {"task_id": t["id"], "answer_text": "4"},
+            "conversation_id": sess["conversation_id"],
+        },
+    )
+    assert wh_dup.status_code == 200
+    assert wh_dup.json()["points_awarded"] == 0
+
+    wh_bad_id = client.post(
+        "/api/v1/webhooks/elevenlabs/tool",
+        headers={"X-Webhook-Secret": "phase2b-test-secret"},
+        json={
+            "tool_call_id": "tc-bad",
+            "tool_name": "start_task",
+            "parameters": {"task_id": "not-a-uuid"},
+            "conversation_id": sess["conversation_id"],
+        },
+    )
+    assert wh_bad_id.status_code == 400

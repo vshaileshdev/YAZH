@@ -28,6 +28,16 @@ def _verify_webhook_secret(x_webhook_secret: str | None) -> None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid webhook secret")
 
 
+def _parse_task_uuid(params: dict) -> UUID:
+    raw = params.get("task_id")
+    if not raw:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="task_id is required")
+    try:
+        return UUID(str(raw))
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid task_id") from exc
+
+
 @router.post("/tool")
 def elevenlabs_tool_webhook(
     body: ElevenLabsToolWebhook,
@@ -67,17 +77,23 @@ def elevenlabs_tool_webhook(
         }
 
     if tool == "start_task":
-        task = db.get(Task, UUID(params["task_id"]))
+        task = db.get(Task, _parse_task_uuid(params))
         if not task or task.child_id != child_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
+        if task.status not in ("approved", "in_progress"):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Task cannot be started in current state")
         task.status = "in_progress"
         db.commit()
         return {"started": True, "title": task.title, "description": task.description}
 
     if tool == "submit_answer":
-        task = db.get(Task, UUID(params["task_id"]))
+        task = db.get(Task, _parse_task_uuid(params))
         if not task or task.child_id != child_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
+        if task.status == "verified":
+            return {"correct": False, "points_awarded": 0, "message": "This task is already verified."}
+        if task.status not in ("approved", "in_progress"):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Task is not approved for submission")
         question = db.query(QuizQuestion).filter(QuizQuestion.task_id == task.id).first()
         answer = str(params.get("answer_text", "")).strip().lower()
         correct = question is not None and answer == question.correct_answer.strip().lower()
@@ -89,7 +105,7 @@ def elevenlabs_tool_webhook(
         return {"correct": False, "points_awarded": 0, "message": "Almost! Want to try again?"}
 
     if tool == "request_hint":
-        task = db.get(Task, UUID(params["task_id"]))
+        task = db.get(Task, _parse_task_uuid(params))
         if not task or task.child_id != child_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
         question = db.query(QuizQuestion).filter(QuizQuestion.task_id == task.id).first()

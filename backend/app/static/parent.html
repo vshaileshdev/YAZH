@@ -330,7 +330,7 @@
       el.innerHTML = order.map(slot => `
         <div class="podium-slot ${slot.cls}">
           <div class="podium-num num">${slot.e.rank}</div>
-          <div>${slot.e.name}</div>
+          <div>${esc(slot.e.name)}</div>
           <div class="num">${slot.e.points_balance} pts</div>
         </div>
       `).join('');
@@ -431,12 +431,12 @@
         renderPodium(leaderboard);
         document.getElementById('parentLeaderboardList').innerHTML = leaderboard.map(e => `
           <div class="list-row">
-            <div><strong>#${e.rank} ${e.name}</strong> <span class="muted">(${e.age_band} / ${e.current_streak}d streak)</span></div>
+            <div><strong>#${e.rank} ${esc(e.name)}</strong> <span class="muted">(${esc(e.age_band)} / ${e.current_streak}d streak)</span></div>
             <div class="num"><strong>${e.points_balance} pts</strong></div>
           </div>
         `).join('');
         document.getElementById('parentMoodList').innerHTML = gamif.recent_moods.length
-          ? gamif.recent_moods.map(m => `<div class="list-row"><div><strong>${m.mood}</strong> <span class="muted">${m.logged_date}</span> ${m.note || ''}</div><span class="status-chip ok">+${m.points_awarded} pts</span></div>`).join('')
+          ? gamif.recent_moods.map(m => `<div class="list-row"><div><strong>${esc(m.mood)}</strong> <span class="muted">${esc(m.logged_date)}</span> ${esc(m.note || '')}</div><span class="status-chip ok">+${m.points_awarded} pts</span></div>`).join('')
           : '<div class="muted">No mood check-ins recorded yet.</div>';
 
         currentForceLocked = ov.force_locked;
@@ -457,13 +457,13 @@
           const isPhoto = s.evidence_type === 'photo' && s.evidence_ref.endsWith('.enc');
           pendBox.innerHTML += `<div class="list-row">
             <div>
-              <strong>${s.task_title}</strong> (+${s.points} pts)
-              <div class="muted">${s.evidence_type}: ${s.evidence_ref}</div>
-              ${isPhoto ? `<button class="btn" style="margin-top:6px;" onclick="previewPhoto('${s.task_id}','${s.evidence_ref}','prev-${s.submission_id}')">Decrypt Photo</button><div id="prev-${s.submission_id}"></div>` : ''}
+              <strong>${esc(s.task_title)}</strong> (+${s.points} pts)
+              <div class="muted">${esc(s.evidence_type)}: ${esc(s.evidence_ref)}</div>
+              ${isPhoto ? `<button class="btn" style="margin-top:6px;" data-task="${esc(s.task_id)}" data-key="${esc(s.evidence_ref)}" data-box="prev-${esc(s.submission_id)}" onclick="previewPhotoEl(this)">Decrypt Photo</button><div id="prev-${esc(s.submission_id)}"></div>` : ''}
             </div>
             <div class="row">
-              <button class="btn btn--success" onclick="decideSub('${s.submission_id}','approved')">Approve</button>
-              <button class="btn btn--danger" onclick="decideSub('${s.submission_id}','rejected')">Reject</button>
+              <button class="btn btn--success" onclick="decideSub('${esc(s.submission_id)}','approved')">Approve</button>
+              <button class="btn btn--danger" onclick="decideSub('${esc(s.submission_id)}','rejected')">Reject</button>
             </div>
           </div>`;
         });
@@ -472,11 +472,11 @@
         tList.innerHTML = tasks.length ? '' : '<div class="empty-state muted">No tasks yet. Generate an AI plan or assign one above.</div>';
         tasks.forEach(t => {
           const approveBtn = t.status === 'proposed'
-            ? `<button class="btn btn--success" onclick="approveSingleTask('${t.id}')">Approve</button>`
+            ? `<button class="btn btn--success" onclick="approveSingleTask('${esc(t.id)}')">Approve</button>`
             : '';
           tList.innerHTML += `<div class="list-row">
             <div><strong>${esc(t.title)}</strong> (${t.points} pts) <span class="status-chip">${esc(t.status)}</span> <span class="muted">${esc(t.source)}/${esc(t.category)}</span></div>
-            <div class="row">${approveBtn}<button class="btn" onclick="deleteTask('${t.id}')">Delete</button></div>
+            <div class="row">${approveBtn}<button class="btn" onclick="deleteTask('${esc(t.id)}')">Delete</button></div>
           </div>`;
         });
 
@@ -485,8 +485,8 @@
         aList.innerHTML = apps.length ? '' : '<div class="empty-state muted">No apps synced yet. Sync from child phone or add one above.</div>';
         apps.forEach((a, idx) => {
           aList.innerHTML += `<div class="list-row">
-            <div><strong>${a.app_label || a.package_name}</strong><div class="muted">${a.package_name}</div></div>
-            <button class="btn" onclick="cycleAppPolicy(${idx})">${a.policy}</button>
+            <div><strong>${esc(a.app_label || a.package_name)}</strong><div class="muted">${esc(a.package_name)}</div></div>
+            <button class="btn" onclick="cycleAppPolicy(${idx})">${esc(a.policy)}</button>
           </div>`;
         });
 
@@ -495,21 +495,21 @@
         alList.innerHTML = alerts.length ? '' : '<div class="empty-state muted">No safety or tamper alerts recorded.</div>';
         alerts.forEach(a => {
           alList.innerHTML += `<div class="list-row">
-            <div><span class="status-chip err">${a.severity}</span> <strong>${a.source}</strong>: ${a.details}<div class="muted">${a.action_taken}</div></div>
-            ${a.reviewed ? '<span class="status-chip ok">Reviewed</span>' : `<button class="btn" onclick="reviewAlert('${a.id}')">Mark Reviewed</button>`}
+            <div><span class="status-chip err">${esc(a.severity)}</span> <strong>${esc(a.source)}</strong>: ${esc(a.details)}<div class="muted">${esc(a.action_taken)}</div></div>
+            ${a.reviewed ? '<span class="status-chip ok">Reviewed</span>' : `<button class="btn" onclick="reviewAlert('${esc(a.id)}')">Mark Reviewed</button>`}
           </div>`;
         });
 
         const insightText = report.insights.length ? report.insights[0].message : '';
-        const appLines = report.usage_by_app.map(u => `${u.package_or_group}: ${u.minutes}m`).join(', ') || 'No usage logged yet';
+        const appLines = report.usage_by_app.map(u => `${esc(u.package_or_group)}: ${u.minutes}m`).join(', ') || 'No usage logged yet';
         document.getElementById('weeklyReportBox').innerHTML = `
-          <div><strong>7-Day Summary (${report.period_start} to ${report.period_end})</strong></div>
+          <div><strong>7-Day Summary (${esc(report.period_start)} to ${esc(report.period_end)})</strong></div>
           <div>Tasks: ${report.tasks_completed_7d}/${report.tasks_total_7d} | Reading: ${report.reading_tasks_completed_7d} | Quiz Accuracy: ${report.quiz_accuracy_pct}%</div>
           <div>Earned: +${report.points_earned_7d} pts | Unlocked: ${report.unlocked_minutes_7d}m | Screen Usage: ${appLines}</div>
-          <div style="margin-top:6px;"><strong>Insight:</strong> ${insightText}</div>
+          <div style="margin-top:6px;"><strong>Insight:</strong> ${esc(insightText)}</div>
         `;
         document.getElementById('familyMembersBox').innerHTML = members.length
-          ? 'Guardians: ' + members.map(m => `${m.display_name} (${m.permission_level})`).join(', ')
+          ? 'Guardians: ' + members.map(m => `${esc(m.display_name)} (${esc(m.permission_level)})`).join(', ')
           : 'No additional guardians linked yet.';
       } catch (e) { toast(e.message, 'err'); }
     }
@@ -692,6 +692,10 @@
         await api('/api/v1/auth/mfa/verify', 'POST', { code });
         toast('2FA enabled on parent account');
       } catch (e) { toast(e.message, 'err'); }
+    }
+
+    function previewPhotoEl(btn) {
+      return previewPhoto(btn.getAttribute('data-task'), btn.getAttribute('data-key'), btn.getAttribute('data-box'));
     }
 
     async function previewPhoto(taskId, key, boxId) {
