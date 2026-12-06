@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YAZH Family, Play, Earn, Win Screen Time</title>
+  <link rel="icon" type="image/svg+xml" href="/static/assets/yazh_logo.svg" />
+  <meta name="description" content="Children earn screen time with reading, mood check-ins, and chores while parents steer every limit from Android or web." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@800&family=Manrope:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/website.css" />
+  <style>
+    /* Hallmark · shape: bento · genre: playful · theme: Squeeze-Cream · v2.0.0 */
+    html, body { overflow-x: clip; }
+    :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+    .btn:active, .seg-tab:active { transform: translateY(1px); }
+    .btn:disabled, .seg-tab:disabled { opacity: 0.5; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <div class="nav-wrap">
+    <nav class="pill-nav" aria-label="Primary navigation">
+      <a class="wordmark" href="/">
+        <img src="/static/assets/yazh_logo.svg" width="32" height="32" alt="YAZH Family logo" style="border-radius:9px;" />
+        YAZH Family
+      </a>
+      <div class="nav-links">
+        <a href="/parent">Parent URL</a>
+        <a href="/child">Child URL</a>
+        <a href="#features">Highlights</a>
+        <a href="#downloads">Android APKs</a>
+      </div>
+      <a class="btn btn--primary btn--nav" href="/parent">Parent Portal</a>
+    </nav>
+  </div>
+
+  <main>
+    <!-- Hero: Play / Earn / Win Bento Collage -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <span class="hero-tag">Healthy screen habits for ages 6 to 14</span>
+          <h1>Play to build knowledge, habits, and balance.</h1>
+          <p class="lead">Kids finish missions and mood check-ins while parents steer every rule.</p>
+          <div class="actions">
+            <a class="btn btn--primary" href="/parent">Open Parent App</a>
+            <a class="btn" href="/child">Open Child App</a>
+            <a class="btn" href="#downloads">Android APKs</a>
+          </div>
+        </div>
+
+        <div class="bento-collage" aria-label="Kids mission showcase">
+          <div class="bento-tall">
+            <div>
+              <div class="bento-wordstack">PLAY<br />EARN<br />WIN</div>
+              <div class="bento-img-frame">
+                <img src="/static/assets/quiz_kid.jpg" width="800" height="800" alt="3D illustrated child thinking over an educational quiz card" />
+              </div>
+            </div>
+            <div class="bento-pill-dark">
+              <span class="bento-pill-dot" aria-hidden="true"></span>
+              Fun learning missions
+            </div>
+          </div>
+
+          <div class="bento-mini bento-mini--lavender">
+            <div class="bento-mini-title">Mood Check-In &amp; AI Coach</div>
+            <img src="/static/assets/buddy_mascot.jpg" width="800" height="800" alt="Friendly 3D clay mascot encouraging mindful check-ins" />
+          </div>
+
+          <div class="bento-mini bento-mini--peach">
+            <div class="bento-mini-title">Perfect Scorer Rewards</div>
+            <img src="/static/assets/trophy_kid.jpg" width="800" height="800" alt="Happy child celebrating a quiz win holding a golden trophy" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Workbench Switcher -->
+    <section id="workbench" class="section section--tint">
+      <div class="container">
+        <div class="section-head">
+          <h2>Built first in the browser, duplicated on Android.</h2>
+          <p class="lead">Explore how child missions, family leaderboards, mood check-ins, and parent guardrails connect to one live server.</p>
+        </div>
+
+        <div data-switch>
+          <div class="seg" role="tablist" aria-label="Product views">
+            <button class="seg-tab" role="tab" aria-selected="true" aria-controls="panel-child" id="tab-child">Child Bento View</button>
+            <button class="seg-tab" role="tab" aria-selected="false" aria-controls="panel-podium" id="tab-podium" tabindex="-1">Podium &amp; Rewards</button>
+            <button class="seg-tab" role="tab" aria-selected="false" aria-controls="panel-parent" id="tab-parent" tabindex="-1">Parent Guardrails</button>
+          </div>
+
+          <section class="panel-stage" role="tabpanel" id="panel-child" aria-labelledby="tab-child">
+            <div class="panel-copy">
+              <h3>Daily rhythm with mood, streaks, and clear progress.</h3>
+              <p>Kids check in with how they feel for bonus mindfulness points, follow the S to S week strip, and watch their daily goal meter fill.</p>
+              <ul class="fact-list">
+                <li>Six-mood check-in bar with automatic +5 daily bonus</li>
+                <li>Weekly streak tracker paired with reading and chore tasks</li>
+                <li>Ask AI Buddy coach box screened by server safety rules</li>
+              </ul>
+            </div>
+            <div class="phone-preview">
+              <div class="week-strip" id="demoWeekStrip" aria-label="Sample week progress">
+                <button type="button" class="week-day" data-info="Sun 25: 2 tasks, +35 pts, Mood: Happy"><span>S</span><span class="week-dot done">25</span></button>
+                <button type="button" class="week-day" data-info="Mon 26: 1 reading quiz, +20 pts, Mood: Calm"><span>M</span><span class="week-dot done">26</span></button>
+                <button type="button" class="week-day" data-info="Tue 27: Today active, 82% goal, +25 pts"><span>T</span><span class="week-dot done">27</span></button>
+                <button type="button" class="week-day" data-info="Wed 28: Upcoming reading mission"><span>W</span><span class="week-dot">28</span></button>
+                <button type="button" class="week-day" data-info="Thu 29: Upcoming chore check-in"><span>T</span><span class="week-dot">29</span></button>
+                <button type="button" class="week-day" data-info="Fri 30: Weekend bonus target"><span>F</span><span class="week-dot">30</span></button>
+                <button type="button" class="week-day" data-info="Sat 31: Weekly leaderboard podium"><span>S</span><span class="week-dot">31</span></button>
+              </div>
+              <div id="demoWeekInfo" style="font-size: var(--text-xs); font-weight: 700; color: var(--color-ink-2);">Tue 27: Today active, 82% goal, +25 pts</div>
+              <div class="mood-pills" aria-label="Mood selector preview">
+                <button type="button" class="mood-pill active" onclick="pickDemoMood(this)">Happy +5</button>
+                <button type="button" class="mood-pill" onclick="pickDemoMood(this)">Calm</button>
+                <button type="button" class="mood-pill" onclick="pickDemoMood(this)">Sleepy</button>
+                <button type="button" class="mood-pill" onclick="pickDemoMood(this)">Frustrated</button>
+              </div>
+              <div class="gauge-card">
+                <div>
+                  <div class="gauge-value num">82%</div>
+                  <div style="font-size: var(--text-sm); font-weight: 700;">Daily Goal Meter</div>
+                </div>
+                <svg class="gauge-svg" viewBox="0 0 140 82" aria-hidden="true">
+                  <path d="M 16 70 A 54 54 0 0 1 124 70" fill="none" stroke="var(--color-paper-3)" stroke-width="14" stroke-linecap="round" />
+                  <path d="M 16 70 A 54 54 0 0 1 108 32" fill="none" stroke="var(--color-accent)" stroke-width="14" stroke-linecap="round" />
+                </svg>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel-stage" role="tabpanel" id="panel-podium" aria-labelledby="tab-podium" hidden>
+            <div class="panel-copy">
+              <h3>Friendly family podium and celebration moments.</h3>
+              <p>Siblings compare weekly streaks and earned points on a playful 1, 2, 3 podium and celebrate quiz mastery with confetti and trophy cards.</p>
+              <ul class="fact-list">
+                <li>Live sibling ranking across points, streak, and tasks finished</li>
+                <li>Perfect Scorer celebration modal on every completed mission</li>
+                <li>Server-verified point balance ready for screen minutes or allowance</li>
+              </ul>
+            </div>
+            <div class="phone-preview">
+              <div class="podium-wrap" aria-label="Sample leaderboard podium">
+                <div class="podium-col podium-2">
+                  <div class="podium-rank num">2</div>
+                  <div>Arjun</div>
+                </div>
+                <div class="podium-col podium-1">
+                  <div class="podium-rank num">1</div>
+                  <div>Meera</div>
+                </div>
+                <div class="podium-col podium-3">
+                  <div class="podium-rank num">3</div>
+                  <div>Riya</div>
+                </div>
+              </div>
+              <div class="celebrate-mini">
+                <img src="/static/assets/trophy_kid.jpg" width="800" height="800" alt="Trophy celebration mascot" />
+                <div>
+                  <div style="font-weight: 700;">Perfect Scorer</div>
+                  <div style="font-size: var(--text-sm); color: var(--color-muted);">+20 coins added to your family wallet</div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel-stage" role="tabpanel" id="panel-parent" aria-labelledby="tab-parent" hidden>
+            <div class="panel-copy">
+              <h3>Instant remote locks, encrypted photos, and safety screening.</h3>
+              <p>Parents manage bedtime rules, approve AI-proposed study plans, inspect encrypted bedroom cleanup photos, and view flagged mood or coach prompts.</p>
+              <ul class="fact-list">
+                <li>Real-time device lock and bonus minute push via SSE and FCM</li>
+                <li>Monotonic elapsed-clock verification resists date-time tampering</li>
+                <li>TOTP two-factor security and co-parent view or manage access</li>
+              </ul>
+            </div>
+            <div class="phone-preview">
+              <div class="bento-feature bento-feature--mint">
+                <h3>Remote Device Lock</h3>
+                <p>Pauses restricted Android apps within seconds from parent phone or console.</p>
+              </div>
+              <div class="bento-feature bento-feature--yellow">
+                <h3>Wellbeing &amp; Mood Digest</h3>
+                <p>Surfaces flagged phrases from voice calls, mood notes, or AI coach chats.</p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 Pastel Feature Highlights -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Four features kids enjoy and parents trust.</h2>
+        </div>
+        <div class="bento-grid-4">
+          <article class="bento-feature bento-feature--sky">
+            <h3>Daily Mood Log</h3>
+            <p>One tap records feelings and awards +5 bonus mindfulness points once per day.</p>
+          </article>
+          <article class="bento-feature bento-feature--yellow">
+            <h3>Family Podium</h3>
+            <p>Weekly points and streak leaderboard encourages healthy habits together.</p>
+          </article>
+          <article class="bento-feature bento-feature--mint">
+            <h3>Visual Streak Goal</h3>
+            <p>Radial daily meter and week circles show how close a child is to target.</p>
+          </article>
+          <article class="bento-feature bento-feature--lavender">
+            <h3>AI Study Coach</h3>
+            <p>Ask a question bar gives kid-safe hints while filtering unsafe prompts.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Before & After Comparison -->
+    <section id="comparison" class="section section--tint">
+      <div class="container">
+        <div class="section-head">
+          <h2>What changes at home.</h2>
+        </div>
+        <div class="compare-rows">
+          <div class="compare-row">
+            <h3>Screen limits</h3>
+            <div class="compare-before">Before: sudden timer cutoffs spark daily negotiation</div>
+            <div class="compare-after">With YAZH: kids earn clear minutes from reading and chores</div>
+          </div>
+          <div class="compare-row">
+            <h3>Clock safety</h3>
+            <div class="compare-before">Before: manual device clock changes defeat local timers</div>
+            <div class="compare-after">With YAZH: HMAC grants verify against monotonic boot time</div>
+          </div>
+          <div class="compare-row">
+            <h3>Check-ins</h3>
+            <div class="compare-before">Before: zero visibility into study stress or sleep fatigue</div>
+            <div class="compare-after">With YAZH: daily mood cards highlight trends and safety flags</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Downloads Close Band -->
+    <section id="downloads" class="section">
+      <div class="container">
+        <div class="close-band">
+          <div>
+            <h2>Try the live console or install both Android apps.</h2>
+            <p class="lead">Everything shares the same FastAPI server across web and mobile. Web portals work out of the box; Android Device Owner lock and ElevenLabs live ConvAI require optional device provisioning or API credentials.</p>
+          </div>
+          <div class="actions">
+            <a class="btn btn--primary" href="/parent">Parent Web URL</a>
+            <a class="btn" href="/child">Child Web URL</a>
+            <a class="btn" href="/downloads/parent-app.apk">Parent APK</a>
+            <a class="btn" href="/downloads/child-app.apk">Child APK</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <a class="wordmark" href="/">YAZH Family</a>
+        <p style="margin-top: var(--space-xs); font-size: var(--text-sm); color: var(--color-muted);">Task-gated screen habits and family safety platform.</p>
+      </div>
+      <div class="footer-col">
+        <h3>Web URLs</h3>
+        <ul>
+          <li><a href="/parent">Parent Portal (/parent)</a></li>
+          <li><a href="/child">Child App (/child)</a></li>
+          <li><a href="/console">Combined Console (/console)</a></li>
+          <li><a href="/docs" target="_blank">OpenAPI Docs</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h3>Android APKs</h3>
+        <ul>
+          <li><a href="/downloads/parent-app.apk">Parent App APK</a></li>
+          <li><a href="/downloads/child-app.apk">Child Agent APK</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h3>Modules</h3>
+        <ul>
+          <li><a href="#workbench">Mood &amp; Coach</a></li>
+          <li><a href="#features">Leaderboard</a></li>
+        </ul>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => activateTab(tab));
+      tab.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight') activateTab(tabs[(index + 1) % tabs.length], true);
+        if (e.key === 'ArrowLeft') activateTab(tabs[(index - 1 + tabs.length) % tabs.length], true);
+      });
+    });
+
+    function activateTab(selected, focus = false) {
+      tabs.forEach((t) => {
+        const active = t === selected;
+        t.setAttribute('aria-selected', String(active));
+        t.setAttribute('tabindex', active ? '0' : '-1');
+        const panel = document.getElementById(t.getAttribute('aria-controls'));
+        if (panel) panel.hidden = !active;
+      });
+      if (focus) selected.focus();
+    }
+
+    document.querySelectorAll('#demoWeekStrip .week-day').forEach((btn) => {
+      btn.style.border = 'none';
+      btn.style.background = 'transparent';
+      btn.style.cursor = 'pointer';
+      btn.addEventListener('click', () => {
+        const info = document.getElementById('demoWeekInfo');
+        if (info) info.textContent = btn.getAttribute('data-info') || '';
+        document.querySelectorAll('#demoWeekStrip .week-dot').forEach(d => d.style.outline = 'none');
+        const dot = btn.querySelector('.week-dot');
+        if (dot) dot.style.outline = '2px solid var(--color-ink)';
+      });
+    });
+
+    function pickDemoMood(el) {
+      document.querySelectorAll('.mood-pills .mood-pill').forEach(m => m.classList.remove('active'));
+      el.classList.add('active');
+    }
+  </script>
+</body>
+</html>

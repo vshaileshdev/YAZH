@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YAZH Parent Portal</title>
+  <link rel="icon" type="image/svg+xml" href="/static/assets/yazh_logo.svg" />
+  <meta name="description" content="Dedicated YAZH Parent portal for remote locks, tasks, app limits, leaderboard, mood insights, and safety alerts." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@800&family=Manrope:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/app.css" />
+  <style>
+    /* Hallmark · shape: parent-portal · genre: playful · theme: Squeeze-Cream · v2.0.0 */
+    html, body { overflow-x: clip; }
+    :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+    .btn:active, .tab-btn:active, .week-nav-btn:active, .week-day:active { transform: translateY(1px); }
+    .btn:disabled, .tab-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="container app-header-inner">
+      <div>
+        <div class="brand-row">
+          <img src="/static/assets/yazh_logo.svg" width="34" height="34" alt="YAZH Parent logo" style="border-radius:10px;" />
+          <div class="brand-title">YAZH Parent</div>
+        </div>
+        <div class="brand-subtitle">Remote control, tasks, mood insights, and safety controls</div>
+      </div>
+      <div class="header-actions">
+        <span id="healthBadge" class="status-chip" role="status">Checking API</span>
+        <a class="text-link" href="/child">Child URL</a>
+        <a class="text-link" href="/">Home</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container single-stage">
+    <section class="surface-card" aria-label="Parent Portal">
+      <div class="panel-head">
+        <h2>Parent Control</h2>
+        <button id="parentLogoutBtn" class="btn" style="display:none;" onclick="parentLogout()">Log out</button>
+      </div>
+
+      <div id="parentAuthBox" class="stack">
+        <div class="row">
+          <input id="pEmail" class="field" type="email" placeholder="Parent email" value="anita@example.com" />
+          <input id="pPass" class="field" type="password" placeholder="Password (8+ chars)" value="Password123!" />
+        </div>
+        <div class="row">
+          <input id="pName" class="field" type="text" placeholder="Display name" value="Anita" />
+          <input id="pMfa" class="field" type="text" placeholder="2FA code (optional)" style="max-width:160px;" />
+        </div>
+        <div class="row">
+          <button class="btn btn--primary" onclick="parentAuth('register')">Create Parent Account</button>
+          <button class="btn" onclick="parentAuth('login')">Sign In</button>
+        </div>
+      </div>
+
+      <div id="parentDashBox" style="display:none;">
+        <div class="row" style="margin-bottom: var(--space-md);">
+          <select id="childSelect" class="field" onchange="refreshParentChild()"></select>
+          <input id="newChildName" class="field" placeholder="Add child name (e.g. Meera)" />
+          <button class="btn btn--primary" onclick="createChild()">Add Child</button>
+          <button class="btn" onclick="refreshParentChild()">Refresh</button>
+        </div>
+
+        <div id="emptyChildrenHint" class="empty-state muted" style="display:none;">
+          No child profiles yet. Enter your child’s name above and click Add Child to generate a pairing code.
+        </div>
+
+        <div id="overviewSection" style="display:none;">
+          <div class="bento-kpis">
+            <div class="kpi-tile kpi-tile--yellow">
+              <div class="stat-val num" id="ovPoints">0</div>
+              <div class="stat-label">Points balance</div>
+            </div>
+            <div class="kpi-tile kpi-tile--sky">
+              <div class="stat-val num" id="ovGoalPct">0%</div>
+              <div class="stat-label">Daily goal</div>
+            </div>
+            <div class="kpi-tile kpi-tile--mint">
+              <div class="stat-val num" id="ovStreak">0d</div>
+              <div class="stat-label">Streak (<span id="ovTasks">0/0</span>)</div>
+            </div>
+            <div class="kpi-tile kpi-tile--lavender">
+              <div class="stat-val" id="ovMood">None</div>
+              <div class="stat-label">Mood / <span id="ovUnlocked">0m</span> / <span id="ovLockStatus">Guarded</span></div>
+            </div>
+          </div>
+
+          <div class="bento-row-2">
+            <div class="week-strip-wrap">
+              <div class="week-nav">
+                <button class="week-nav-btn" onclick="shiftWeek(-1)">&lt;</button>
+                <span id="parentWeekRange">This Week</span>
+                <button class="week-nav-btn" onclick="shiftWeek(1)">&gt;</button>
+              </div>
+              <div id="parentWeekStrip" class="week-strip" aria-label="Child 7 day progress"></div>
+              <div id="parentWeekDetail" class="week-detail">Tap a day to view completed tasks and mood.</div>
+            </div>
+            <div class="gauge-well">
+              <div>
+                <div class="stat-val num" id="parentGaugeLabel">0%</div>
+                <div class="stat-label">Allowance $<span id="parentAllowanceUsd">0.00</span></div>
+              </div>
+              <svg width="92" height="54" viewBox="0 0 92 54" aria-hidden="true">
+                <path d="M 10 46 A 36 36 0 0 1 82 46" fill="none" stroke="var(--color-paper-3)" stroke-width="10" stroke-linecap="round" />
+                <path id="parentGaugeArc" d="M 10 46 A 36 36 0 0 1 82 46" fill="none" stroke="var(--color-accent)" stroke-width="10" stroke-linecap="round" stroke-dasharray="113" stroke-dashoffset="113" />
+              </svg>
+            </div>
+          </div>
+
+          <div class="tabs" role="tablist">
+            <button class="tab-btn active" onclick="showTab('control', this)">Remote Control</button>
+            <button class="tab-btn" onclick="showTab('tasks', this)">Tasks &amp; AI Plan</button>
+            <button class="tab-btn" onclick="showTab('apps', this)">App Policies</button>
+            <button class="tab-btn" onclick="showTab('wellbeing', this)">Leaderboard &amp; Mood</button>
+            <button class="tab-btn" onclick="showTab('alerts', this)">Alerts (<span id="alertCount">0</span>)</button>
+            <button class="tab-btn" onclick="showTab('reports', this)">Reports &amp; Privacy</button>
+          </div>
+
+          <div id="tab-control" class="stack">
+            <div class="row">
+              <button id="lockToggleBtn" class="btn btn--danger" onclick="toggleRemoteLock()">Lock Phone Now</button>
+              <button class="btn btn--success" onclick="bonusUnlock()">Grant +15m Bonus</button>
+              <button class="btn btn--primary" onclick="generatePairingCode()">Generate Pairing Code</button>
+            </div>
+            <div id="pairingBanner" class="muted"></div>
+            <hr class="rule-divider" />
+            <div class="section-label">Reward and bedtime rules</div>
+            <div class="row">
+              <input id="rulePtsPerMin" class="field" type="number" step="0.5" placeholder="Points per min" />
+              <input id="ruleDailyMax" class="field" type="number" placeholder="Daily max minutes" />
+              <input id="ruleBedStart" class="field" type="text" placeholder="Bedtime start (21:00:00)" />
+              <input id="ruleBedEnd" class="field" type="text" placeholder="Bedtime end (07:00:00)" />
+              <button class="btn" onclick="saveRules()">Save Rules</button>
+            </div>
+          </div>
+
+          <div id="tab-tasks" class="stack" style="display:none;">
+            <div class="row">
+              <button id="aiPlanBtn" class="btn btn--primary" onclick="generateAiPlan()">Generate AI Daily Plan</button>
+              <button class="btn btn--success" onclick="approveAllAi()">Approve All Proposed</button>
+            </div>
+            <div class="row">
+              <input id="tTitle" class="field" placeholder="Task title (e.g. Math Quiz)" />
+              <input id="tQ" class="field" placeholder="Quiz question (optional)" />
+              <input id="tA" class="field" placeholder="Expected answer (optional)" />
+              <button class="btn" onclick="createCustomTask()">Assign Task</button>
+            </div>
+            <div id="pendingSubsBox"></div>
+            <div id="parentTasksList"></div>
+          </div>
+
+          <div id="tab-apps" class="stack" style="display:none;">
+            <div class="row">
+              <input id="newAppPkg" class="field" placeholder="Package (e.g. com.google.android.youtube)" />
+              <input id="newAppLabel" class="field" placeholder="App name (e.g. YouTube)" />
+              <button class="btn btn--primary" onclick="addRestrictedApp()">Add App Rule</button>
+            </div>
+            <div id="parentAppsList"></div>
+          </div>
+
+          <div id="tab-wellbeing" class="stack" style="display:none;">
+            <div class="section-label">Family Leaderboard Podium</div>
+            <div id="parentPodium" class="podium-grid"></div>
+            <div id="parentLeaderboardList"></div>
+            <hr class="rule-divider" />
+            <div class="section-label">Recent Child Mood Check-Ins</div>
+            <div id="parentMoodList" class="muted">No mood check-ins yet.</div>
+          </div>
+
+          <div id="tab-alerts" style="display:none;">
+            <div id="parentAlertsList"></div>
+          </div>
+
+          <div id="tab-reports" class="stack" style="display:none;">
+            <div id="weeklyReportBox" class="muted">Loading weekly report</div>
+            <hr class="rule-divider" />
+            <div class="section-label">Privacy and parental consents</div>
+            <div class="row">
+              <button class="btn" onclick="toggleConsent('voice_assistant', true)">Allow Voice</button>
+              <button class="btn" onclick="toggleConsent('voice_assistant', false)">Disable Voice</button>
+              <button class="btn" onclick="exportChildJson()">Export Child Data</button>
+              <button class="btn btn--danger" onclick="runHeartbeatAudit()">Check Missing Heartbeats</button>
+            </div>
+            <hr class="rule-divider" />
+            <div class="section-label">Co-parent or guardian access</div>
+            <div class="row">
+              <input id="coEmail" class="field" type="email" placeholder="Co-parent registered email" />
+              <select id="coPerm" class="field" style="max-width:140px;">
+                <option value="view">View only</option>
+                <option value="manage">Manage</option>
+              </select>
+              <button class="btn" onclick="inviteCoParent()">Share Access</button>
+            </div>
+            <div id="familyMembersBox" class="muted"></div>
+            <hr class="rule-divider" />
+            <div class="section-label">Parent two-factor security (TOTP)</div>
+            <div class="row">
+              <button class="btn" onclick="setupMfaWeb()">Setup 2FA</button>
+              <input id="mfaVerifyCode" class="field" placeholder="6-digit code" style="max-width:150px;" />
+              <button class="btn btn--primary" onclick="verifyMfaWeb()">Verify and Enable</button>
+            </div>
+            <div id="mfaSecretBox" class="muted"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script>
+    let parentToken = localStorage.getItem('yazh_parent_token') || '';
+    let currentForceLocked = false;
+    let currentApps = [];
+    let parentWeekOffset = 0;
+    let selectedDayDate = '';
+    let weekDaysCache = [];
+    let toastTimer = null;
+
+    function esc(val) {
+      return String(val ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function cleanErrorMessage(data, status) {
+      if (!data) return `Something went wrong (${status})`;
+      if (typeof data.detail === 'string') return data.detail;
+      if (Array.isArray(data.detail) && data.detail.length) {
+        return data.detail.map(d => d.msg || 'Invalid input').join(', ');
+      }
+      return `Request failed (${status})`;
+    }
+
+    function toast(msg, kind = 'ok') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `toast open ${kind === 'err' ? 'err' : 'ok'}`;
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.className = 'toast'; }, 3500);
+    }
+
+    async function api(path, method = 'GET', body = null) {
+      const headers = { 'Content-Type': 'application/json' };
+      if (parentToken) headers['Authorization'] = `Bearer ${parentToken}`;
+      const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : null });
+      if (res.status === 401 && parentToken) {
+        parentLogout();
+        throw new Error('Session expired, please sign in again');
+      }
+      if (res.status === 204) return null;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(cleanErrorMessage(data, res.status));
+      return data;
+    }
+
+    async function checkHealth() {
+      try {
+        const res = await fetch('/health');
+        const h = await res.json();
+        const b = document.getElementById('healthBadge');
+        b.textContent = `API Online (${h.environment})`;
+        b.className = 'status-chip ok';
+      } catch {
+        const b = document.getElementById('healthBadge');
+        b.textContent = 'API Offline';
+        b.className = 'status-chip err';
+      }
+    }
+
+    function showTab(name, btn) {
+      ['control', 'tasks', 'apps', 'wellbeing', 'alerts', 'reports'].forEach(t => {
+        document.getElementById(`tab-${t}`).style.display = t === name ? 'block' : 'none';
+      });
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+    }
+
+    function renderWeekStrip(weekDays) {
+      weekDaysCache = weekDays || [];
+      const el = document.getElementById('parentWeekStrip');
+      const detailEl = document.getElementById('parentWeekDetail');
+      const rangeEl = document.getElementById('parentWeekRange');
+      if (!el || !weekDaysCache.length) return;
+      rangeEl.textContent = `${weekDaysCache[0].date.slice(5)} to ${weekDaysCache[6].date.slice(5)}`;
+      if (!selectedDayDate || !weekDaysCache.some(d => d.date === selectedDayDate)) {
+        const def = weekDaysCache.find(d => d.is_today) || weekDaysCache[0];
+        selectedDayDate = def.date;
+      }
+      el.innerHTML = weekDaysCache.map(d => {
+        const dayNum = (d.date || '').split('-')[2] || '';
+        const cls = `week-dot ${d.completed ? 'done' : ''} ${d.is_today ? 'today' : ''} ${d.date === selectedDayDate ? 'selected' : ''}`;
+        return `<button type="button" class="week-day" onclick="selectCalendarDay('${d.date}')"><span>${d.label}</span><span class="${cls}">${dayNum}</span></button>`;
+      }).join('');
+      const chosen = weekDaysCache.find(d => d.date === selectedDayDate) || weekDaysCache[0];
+      if (detailEl && chosen) detailEl.textContent = `${chosen.date}: ${chosen.summary || 'No activity logged'}`;
+    }
+
+    function selectCalendarDay(dateStr) {
+      selectedDayDate = dateStr;
+      renderWeekStrip(weekDaysCache);
+    }
+
+    async function shiftWeek(delta) {
+      parentWeekOffset = Math.max(-12, Math.min(4, parentWeekOffset + delta));
+      await refreshParentChild();
+    }
+
+    function setGauge(pct) {
+      const arc = document.getElementById('parentGaugeArc');
+      if (!arc) return;
+      const clamped = Math.max(0, Math.min(100, pct || 0));
+      arc.setAttribute('stroke-dashoffset', String(Math.round(113 * (1 - clamped / 100))));
+    }
+
+    function renderPodium(entries) {
+      const el = document.getElementById('parentPodium');
+      if (!el) return;
+      if (!entries || !entries.length) { el.innerHTML = '<div class="muted">No siblings ranked yet.</div>'; return; }
+      const order = [
+        entries[1] ? { e: entries[1], cls: 'podium-rank-2' } : null,
+        { e: entries[0], cls: 'podium-rank-1' },
+        entries[2] ? { e: entries[2], cls: 'podium-rank-3' } : null,
+      ].filter(Boolean);
+      el.innerHTML = order.map(slot => `
+        <div class="podium-slot ${slot.cls}">
+          <div class="podium-num num">${slot.e.rank}</div>
+          <div>${slot.e.name}</div>
+          <div class="num">${slot.e.points_balance} pts</div>
+        </div>
+      `).join('');
+    }
+
+    async function parentAuth(mode) {
+      try {
+        const email = document.getElementById('pEmail').value;
+        const password = document.getElementById('pPass').value;
+        const display_name = document.getElementById('pName').value;
+        const mfa_code = document.getElementById('pMfa').value.trim() || null;
+        const path = mode === 'register' ? '/api/v1/auth/register' : '/api/v1/auth/login';
+        const payload = mode === 'register' ? { email, password, display_name } : { email, password, mfa_code };
+        const res = await fetch(path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(cleanErrorMessage(data, res.status));
+        parentToken = data.access_token;
+        localStorage.setItem('yazh_parent_token', parentToken);
+        toast(mode === 'register' ? 'Parent account created' : 'Signed in');
+        renderParentState();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    function parentLogout() {
+      parentToken = '';
+      localStorage.removeItem('yazh_parent_token');
+      renderParentState();
+    }
+
+    async function renderParentState() {
+      const logged = !!parentToken;
+      document.getElementById('parentAuthBox').style.display = logged ? 'none' : 'flex';
+      document.getElementById('parentDashBox').style.display = logged ? 'block' : 'none';
+      document.getElementById('parentLogoutBtn').style.display = logged ? 'inline-flex' : 'none';
+      if (!logged) return;
+      try {
+        const children = await api('/api/v1/children');
+        const sel = document.getElementById('childSelect');
+        sel.innerHTML = '';
+        sel.style.display = children.length ? 'block' : 'none';
+        document.getElementById('emptyChildrenHint').style.display = children.length ? 'none' : 'block';
+        children.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c.id;
+          opt.textContent = `${c.display_name} (${c.points_balance} pts)`;
+          sel.appendChild(opt);
+        });
+        document.getElementById('overviewSection').style.display = children.length ? 'block' : 'none';
+        if (children.length) await refreshParentChild();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function createChild() {
+      try {
+        const name = document.getElementById('newChildName').value || 'Meera';
+        await api('/api/v1/children', 'POST', { display_name: name, birth_year: 2016, grade: '4', interests: ['space', 'math'] });
+        document.getElementById('newChildName').value = '';
+        toast('Child profile created');
+        await renderParentState();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    function selectedChildId() {
+      return document.getElementById('childSelect').value;
+    }
+
+    async function refreshParentChild() {
+      const cid = selectedChildId();
+      if (!cid) return;
+      try {
+        const [ov, rules, apps, tasks, pending, alerts, report, members, gamif, leaderboard] = await Promise.all([
+          api(`/api/v1/children/${cid}/overview`),
+          api(`/api/v1/children/${cid}/rules`),
+          api(`/api/v1/children/${cid}/apps`),
+          api(`/api/v1/children/${cid}/tasks`),
+          api(`/api/v1/children/${cid}/submissions/pending`),
+          api(`/api/v1/children/${cid}/safety-events`),
+          api(`/api/v1/children/${cid}/reports/weekly`),
+          api(`/api/v1/children/${cid}/family-members`),
+          api(`/api/v1/children/${cid}/gamification?week_offset=${parentWeekOffset}`),
+          api(`/api/v1/children/${cid}/leaderboard`),
+        ]);
+        document.getElementById('ovPoints').textContent = ov.points_balance;
+        document.getElementById('ovTasks').textContent = `${ov.tasks_completed_today}/${ov.tasks_total_today}`;
+        document.getElementById('ovUnlocked').textContent = `${ov.unlocked_minutes_today}m`;
+        document.getElementById('ovGoalPct').textContent = `${gamif.daily_goal_pct}%`;
+        document.getElementById('ovStreak').textContent = `${gamif.current_streak}d`;
+        document.getElementById('ovMood').textContent = gamif.today_mood || 'None';
+        document.getElementById('parentGaugeLabel').textContent = `${gamif.daily_goal_pct}%`;
+        document.getElementById('parentAllowanceUsd').textContent = gamif.allowance_usd.toFixed(2);
+        renderWeekStrip(gamif.week_days);
+        setGauge(gamif.daily_goal_pct);
+
+        renderPodium(leaderboard);
+        document.getElementById('parentLeaderboardList').innerHTML = leaderboard.map(e => `
+          <div class="list-row">
+            <div><strong>#${e.rank} ${e.name}</strong> <span class="muted">(${e.age_band} / ${e.current_streak}d streak)</span></div>
+            <div class="num"><strong>${e.points_balance} pts</strong></div>
+          </div>
+        `).join('');
+        document.getElementById('parentMoodList').innerHTML = gamif.recent_moods.length
+          ? gamif.recent_moods.map(m => `<div class="list-row"><div><strong>${m.mood}</strong> <span class="muted">${m.logged_date}</span> ${m.note || ''}</div><span class="status-chip ok">+${m.points_awarded} pts</span></div>`).join('')
+          : '<div class="muted">No mood check-ins recorded yet.</div>';
+
+        currentForceLocked = ov.force_locked;
+        const lockEl = document.getElementById('ovLockStatus');
+        lockEl.textContent = ov.force_locked ? 'Locked' : (ov.active_grants.length ? 'Unlocked' : 'Guarded');
+        const lockBtn = document.getElementById('lockToggleBtn');
+        lockBtn.textContent = ov.force_locked ? 'Unfreeze Phone' : 'Lock Phone Now';
+        lockBtn.className = ov.force_locked ? 'btn btn--success' : 'btn btn--danger';
+
+        document.getElementById('rulePtsPerMin').value = rules.points_per_minute;
+        document.getElementById('ruleDailyMax').value = rules.daily_max_minutes;
+        document.getElementById('ruleBedStart').value = rules.bedtime_start;
+        document.getElementById('ruleBedEnd').value = rules.bedtime_end;
+
+        const pendBox = document.getElementById('pendingSubsBox');
+        pendBox.innerHTML = pending.length ? '<div class="section-label">Pending parent approvals</div>' : '';
+        pending.forEach(s => {
+          const isPhoto = s.evidence_type === 'photo' && s.evidence_ref.endsWith('.enc');
+          pendBox.innerHTML += `<div class="list-row">
+            <div>
+              <strong>${s.task_title}</strong> (+${s.points} pts)
+              <div class="muted">${s.evidence_type}: ${s.evidence_ref}</div>
+              ${isPhoto ? `<button class="btn" style="margin-top:6px;" onclick="previewPhoto('${s.task_id}','${s.evidence_ref}','prev-${s.submission_id}')">Decrypt Photo</button><div id="prev-${s.submission_id}"></div>` : ''}
+            </div>
+            <div class="row">
+              <button class="btn btn--success" onclick="decideSub('${s.submission_id}','approved')">Approve</button>
+              <button class="btn btn--danger" onclick="decideSub('${s.submission_id}','rejected')">Reject</button>
+            </div>
+          </div>`;
+        });
+
+        const tList = document.getElementById('parentTasksList');
+        tList.innerHTML = tasks.length ? '' : '<div class="empty-state muted">No tasks yet. Generate an AI plan or assign one above.</div>';
+        tasks.forEach(t => {
+          const approveBtn = t.status === 'proposed'
+            ? `<button class="btn btn--success" onclick="approveSingleTask('${t.id}')">Approve</button>`
+            : '';
+          tList.innerHTML += `<div class="list-row">
+            <div><strong>${esc(t.title)}</strong> (${t.points} pts) <span class="status-chip">${esc(t.status)}</span> <span class="muted">${esc(t.source)}/${esc(t.category)}</span></div>
+            <div class="row">${approveBtn}<button class="btn" onclick="deleteTask('${t.id}')">Delete</button></div>
+          </div>`;
+        });
+
+        currentApps = apps;
+        const aList = document.getElementById('parentAppsList');
+        aList.innerHTML = apps.length ? '' : '<div class="empty-state muted">No apps synced yet. Sync from child phone or add one above.</div>';
+        apps.forEach((a, idx) => {
+          aList.innerHTML += `<div class="list-row">
+            <div><strong>${a.app_label || a.package_name}</strong><div class="muted">${a.package_name}</div></div>
+            <button class="btn" onclick="cycleAppPolicy(${idx})">${a.policy}</button>
+          </div>`;
+        });
+
+        document.getElementById('alertCount').textContent = alerts.filter(a => !a.reviewed).length;
+        const alList = document.getElementById('parentAlertsList');
+        alList.innerHTML = alerts.length ? '' : '<div class="empty-state muted">No safety or tamper alerts recorded.</div>';
+        alerts.forEach(a => {
+          alList.innerHTML += `<div class="list-row">
+            <div><span class="status-chip err">${a.severity}</span> <strong>${a.source}</strong>: ${a.details}<div class="muted">${a.action_taken}</div></div>
+            ${a.reviewed ? '<span class="status-chip ok">Reviewed</span>' : `<button class="btn" onclick="reviewAlert('${a.id}')">Mark Reviewed</button>`}
+          </div>`;
+        });
+
+        const insightText = report.insights.length ? report.insights[0].message : '';
+        const appLines = report.usage_by_app.map(u => `${u.package_or_group}: ${u.minutes}m`).join(', ') || 'No usage logged yet';
+        document.getElementById('weeklyReportBox').innerHTML = `
+          <div><strong>7-Day Summary (${report.period_start} to ${report.period_end})</strong></div>
+          <div>Tasks: ${report.tasks_completed_7d}/${report.tasks_total_7d} | Reading: ${report.reading_tasks_completed_7d} | Quiz Accuracy: ${report.quiz_accuracy_pct}%</div>
+          <div>Earned: +${report.points_earned_7d} pts | Unlocked: ${report.unlocked_minutes_7d}m | Screen Usage: ${appLines}</div>
+          <div style="margin-top:6px;"><strong>Insight:</strong> ${insightText}</div>
+        `;
+        document.getElementById('familyMembersBox').innerHTML = members.length
+          ? 'Guardians: ' + members.map(m => `${m.display_name} (${m.permission_level})`).join(', ')
+          : 'No additional guardians linked yet.';
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function toggleRemoteLock() {
+      try {
+        await api(`/api/v1/children/${selectedChildId()}/remote-lock`, 'POST', { locked: !currentForceLocked });
+        toast(!currentForceLocked ? 'Child phone locked' : 'Child phone unfrozen');
+        await refreshParentChild();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function bonusUnlock() {
+      try {
+        await api(`/api/v1/children/${selectedChildId()}/bonus-unlock`, 'POST', { minutes: 15 });
+        toast('Granted +15 bonus minutes');
+        await refreshParentChild();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function generatePairingCode() {
+      try {
+        const res = await api(`/api/v1/children/${selectedChildId()}/pairing-code`, 'POST');
+        document.getElementById('pairingBanner').innerHTML = `Pairing Code for Child Device: <strong>${res.code}</strong>`;
+        toast(`Pairing code ${res.code} generated`);
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function saveRules() {
+      try {
+        await api(`/api/v1/children/${selectedChildId()}/rules`, 'PUT', {
+          points_per_minute: parseFloat(document.getElementById('rulePtsPerMin').value),
+          daily_max_minutes: parseInt(document.getElementById('ruleDailyMax').value, 10),
+          bedtime_start: document.getElementById('ruleBedStart').value,
+          bedtime_end: document.getElementById('ruleBedEnd').value,
+          school_hours: { enabled: false },
+        });
+        toast('Reward rules saved');
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function generateAiPlan() {
+      const btn = document.getElementById('aiPlanBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Generating...'; }
+      try {
+        await api(`/api/v1/children/${selectedChildId()}/ai-plan/generate`, 'POST');
+        toast('AI daily plan proposed');
+        await refreshParentChild();
+      } catch (e) { toast(e.message, 'err'); }
+      finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Generate AI Daily Plan'; }
+      }
+    }
+
+    async function approveSingleTask(taskId) {
+      try {
+        await api(`/api/v1/tasks/${taskId}`, 'PATCH', { status: 'approved' });
+        toast('Task approved');
+        await refreshParentChild();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function approveAllAi() {
+      try {
+        await api(`/api/v1/children/${selectedChildId()}/ai-plan/approve-all`, 'POST');
+        toast('Approved AI tasks');
+        await refreshParentChild();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function createCustomTask() {
+      try {
+        const title = document.getElementById('tTitle').value || 'Quick Quiz';
+        const q = document.getElementById('tQ').value.trim();
+        const a = document.getElementById('tA').value.trim();
+        await api(`/api/v1/children/${selectedChildId()}/tasks`, 'POST', {
+          title,
+          verification_type: q && a ? 'auto' : 'parent',
+          points: 20,
+          questions: q && a ? [{ prompt: q, options: [], correct_answer: a }] : [],
+        });
+        document.getElementById('tTitle').value = '';
+        document.getElementById('tQ').value = '';
+        document.getElementById('tA').value = '';
+        toast('Task assigned');
+        await refreshParentChild();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function decideSub(subId, decision) {
+      try {
+        await api(`/api/v1/submissions/${subId}/decision`, 'POST', { decision });
+        toast(`Submission ${decision}`);
+        await refreshParentChild();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function deleteTask(taskId) {
+      try {
+        await api(`/api/v1/tasks/${taskId}`, 'DELETE');
+        toast('Task deleted');
+        await refreshParentChild();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function cycleAppPolicy(idx) {
+      const order = ['always_allowed', 'earn_to_unlock', 'always_locked'];
+      const cur = currentApps[idx].policy;
+      currentApps[idx].policy = order[(order.indexOf(cur) + 1) % order.length];
+      await api(`/api/v1/children/${selectedChildId()}/apps`, 'PUT', { apps: currentApps });
+      toast(`Updated ${currentApps[idx].app_label} to ${currentApps[idx].policy}`);
+      await refreshParentChild();
+    }
+
+    async function addRestrictedApp() {
+      const pkg = document.getElementById('newAppPkg').value.trim();
+      if (!pkg) return;
+      const lbl = document.getElementById('newAppLabel').value.trim() || pkg;
+      currentApps.push({ package_name: pkg, app_label: lbl, app_group: 'entertainment', policy: 'earn_to_unlock' });
+      await api(`/api/v1/children/${selectedChildId()}/apps`, 'PUT', { apps: currentApps });
+      document.getElementById('newAppPkg').value = '';
+      document.getElementById('newAppLabel').value = '';
+      await refreshParentChild();
+    }
+
+    async function reviewAlert(id) {
+      await api(`/api/v1/children/${selectedChildId()}/safety-events/${id}/review`, 'POST');
+      toast('Alert marked reviewed');
+      await refreshParentChild();
+    }
+
+    async function toggleConsent(purpose, granted) {
+      try {
+        await api(`/api/v1/children/${selectedChildId()}/consents`, 'POST', { purpose, granted });
+        toast(`Consent ${purpose} set to ${granted}`);
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function exportChildJson() {
+      try {
+        const data = await api(`/api/v1/children/${selectedChildId()}/export`);
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `child_export_${selectedChildId().slice(0, 8)}.json`;
+        a.click();
+        toast('Exported child data JSON');
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function runHeartbeatAudit() {
+      try {
+        const res = await api(`/api/v1/children/${selectedChildId()}/check-heartbeats?stale_minutes=5`, 'POST');
+        toast(`Heartbeat audit complete (flagged=${res.flagged_count})`);
+        await refreshParentChild();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function inviteCoParent() {
+      try {
+        const email = document.getElementById('coEmail').value.trim();
+        const permission_level = document.getElementById('coPerm').value;
+        await api(`/api/v1/children/${selectedChildId()}/family-members`, 'POST', { email, permission_level });
+        document.getElementById('coEmail').value = '';
+        toast('Shared child access');
+        await refreshParentChild();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function setupMfaWeb() {
+      try {
+        const res = await api('/api/v1/auth/mfa/setup', 'POST');
+        document.getElementById('mfaSecretBox').textContent = `Secret: ${res.secret}`;
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function verifyMfaWeb() {
+      try {
+        const code = document.getElementById('mfaVerifyCode').value.trim();
+        await api('/api/v1/auth/mfa/verify', 'POST', { code });
+        toast('2FA enabled on parent account');
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function previewPhoto(taskId, key, boxId) {
+      try {
+        const res = await fetch(`/api/v1/tasks/${taskId}/evidence/${key}`, {
+          headers: { 'Authorization': `Bearer ${parentToken}` }
+        });
+        if (!res.ok) throw new Error('Failed to decrypt photo');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        document.getElementById(boxId).innerHTML = `<img class="proof-img" src="${url}" alt="Decrypted chore proof" />`;
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    checkHealth();
+    renderParentState();
+  </script>
+</body>
+</html>

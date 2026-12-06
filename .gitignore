@@ -1,0 +1,32 @@
+# Python / Backend
+__pycache__/
+*.py[cod]
+.venv/
+.venv*/
+.pytest_cache/
+*.db
+*.sqlite3
+.env
+.env.*
+!.env.example
+encrypted_media/
+
+# Android / Gradle
+android-apps/.gradle/
+android-apps/build/
+android-apps/*/build/
+android-apps/local.properties
+*.iml
+.idea/
+*.keystore
+*.jks
+*.apk
+*.aab
+android-apps/keystore.properties
+google-services.json
+
+# OS / Misc / Internal
+.DS_Store
+Thumbs.db
+.hallmark/
+.gravitas/

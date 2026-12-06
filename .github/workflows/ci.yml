@@ -1,0 +1,26 @@
+name: Earn-to-Unlock CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run pytest
+        run: pytest -v
+      - name: Verify Alembic migration up/down
+        run: alembic upgrade head
+        env:
+          DATABASE_URL: sqlite:///./ci_alembic.db

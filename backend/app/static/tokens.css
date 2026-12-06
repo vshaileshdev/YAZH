@@ -1,0 +1,51 @@
+:root {
+  color-scheme: light;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
+  --text-display-s: 1.44rem; --text-display: 1.728rem; --text-section: 1.2rem; --text-title: 1rem; --text-lead: 1.05rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+
+  --color-error: #DC2626; --color-success: #16A34A;
+  --container: 1320px; --gutter: 32px; --gap-columns: 28px; --section-gap-s: 88px; --section-gap: 112px; --section-gap-l: 144px;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+
+  /* Warm Cream + Coral Orange Bento Palette */
+  --color-paper: #FAF6EC;
+  --color-paper-2: #F3EDE0;
+  --color-paper-3: #FFFFFF;
+  --color-ink: #1C1A19;
+  --color-ink-2: #3A3634;
+  --color-muted: #6C6660;
+  --color-rule: #E5DEC9;
+  --color-accent: #F97336;
+  --color-accent-2: #E45A1C;
+  --color-accent-ink: #FFFFFF;
+  --color-focus: #F97336;
+  --color-card: #FFFFFF;
+  --color-card-ink: #1C1A19;
+
+  /* Pastel Bento Surfaces */
+  --pastel-sky: #BCE7FA;
+  --pastel-sky-deep: #2563EB;
+  --pastel-yellow: #FDE791;
+  --pastel-yellow-deep: #B45309;
+  --pastel-mint: #BDF2CF;
+  --pastel-mint-deep: #15803D;
+  --pastel-lavender: #EED4FA;
+  --pastel-lavender-deep: #7E22CE;
+  --pastel-peach: #FCD7B6;
+  --pastel-gold: #F8CD46;
+  --pastel-rose: #FAD4DE;
+  --pastel-rose-deep: #BE123C;
+  --color-shadow: rgba(28, 26, 25, 0.08);
+  --color-overlay: rgba(28, 26, 25, 0.56);
+
+  --font-display: "Gabarito", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-outlier: var(--font-display);
+  --radius-card: 28px; --radius-control: 999px; --radius-pill: 999px; --radius-well: 20px; --rule-hair: 1px; --rule-bar: 2px;
+  --shadow-card: 0 18px 40px -18px rgba(28, 26, 25, 0.14);
+  --shadow-soft: 0 8px 20px -10px rgba(28, 26, 25, 0.10);
+  --tracking-display: -0.025em; --display-weight: 800;
+}

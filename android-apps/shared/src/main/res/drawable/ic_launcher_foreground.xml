@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Warm Cream & Sky-Blue Shield Crest inside 66dp adaptive safe zone -->
+    <path
+        android:fillColor="#FAF6EC"
+        android:pathData="M54,54m-29,0a29,29 0,1 1,58 0a29,29 0,1 1,-58 0" />
+    <path
+        android:fillColor="#BCE7FA"
+        android:pathData="M54,54m-23,0a23,23 0,1 1,46 0a23,23 0,1 1,-46 0" />
+    <!-- Friendly Golden Star Emblem -->
+    <path
+        android:fillColor="#F8CD46"
+        android:strokeColor="#1C1A19"
+        android:strokeWidth="2.4"
+        android:strokeLineJoin="round"
+        android:pathData="M54,32 L59.9,44.4 L73.4,46.2 L63.5,55.6 L66.1,69.1 L54,62.5 L41.9,69.1 L44.5,55.6 L34.6,46.2 L48.1,44.4 Z" />
+    <!-- Friendly Eyes & Smile -->
+    <path
+        android:fillColor="#1C1A19"
+        android:pathData="M49.5,51.5m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0" />
+    <path
+        android:fillColor="#1C1A19"
+        android:pathData="M58.5,51.5m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0" />
+    <path
+        android:strokeColor="#1C1A19"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:pathData="M49.5,57 C52,59.4 56,59.4 58.5,57" />
+</vector>

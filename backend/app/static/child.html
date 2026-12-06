@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YAZH Child App</title>
+  <link rel="icon" type="image/svg+xml" href="/static/assets/yazh_logo.svg" />
+  <meta name="description" content="Dedicated YAZH Child app for missions, mood check-ins, bidirectional voice buddy, AI coach, and family leaderboard." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@800&family=Manrope:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/app.css" />
+  <style>
+    /* Hallmark · shape: child-app · genre: playful · theme: Squeeze-Cream · v2.0.0 */
+    html, body { overflow-x: clip; }
+    :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+    .btn:active, .mood-btn:active, .week-nav-btn:active, .week-day:active { transform: translateY(1px); }
+    .btn:disabled, .mood-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="container app-header-inner">
+      <div>
+        <div class="brand-row">
+          <img src="/static/assets/yazh_logo.svg" width="34" height="34" alt="YAZH Child logo" style="border-radius:10px;" />
+          <div class="brand-title">YAZH Child</div>
+        </div>
+        <div class="brand-subtitle">Play missions, earn minutes, talk to Buddy</div>
+      </div>
+      <div class="header-actions">
+        <span id="childStatusBadge" class="status-chip warn">Not Paired</span>
+        <a class="text-link" href="/parent">Parent URL</a>
+        <a class="text-link" href="/">Home</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container single-stage single-stage--child">
+    <section class="surface-tile" aria-label="Child App">
+      <div id="childPairBox" class="stack">
+        <div class="child-hero-bar">
+          <div class="row">
+            <img class="child-avatar" src="/static/assets/quiz_kid.jpg" width="44" height="44" alt="Play Earn Win avatar" />
+            <div>
+              <strong>Play. Earn. Win.</strong>
+              <div class="muted">Enter the 6-character pairing code from YAZH Parent</div>
+            </div>
+          </div>
+        </div>
+        <div class="row">
+          <input id="cPairCode" class="field" placeholder="6-character pairing code" />
+          <input id="cDevName" class="field" value="Child Browser" />
+        </div>
+        <div class="row">
+          <button class="btn btn--primary" style="width:100%;" onclick="pairChildApp()">Pair Child App</button>
+        </div>
+      </div>
+
+      <div id="childDashBox" style="display:none;">
+        <div class="child-hero-bar">
+          <div class="row">
+            <img class="child-avatar" src="/static/assets/quiz_kid.jpg" width="42" height="42" alt="Child avatar" />
+            <div>
+              <strong id="childWelcomeName">Explorer</strong>
+              <div class="muted"><span id="childStreakBadge">0d streak</span></div>
+            </div>
+          </div>
+          <div class="coins-pill num"><span id="childPointsBadge">0</span> pts</div>
+        </div>
+
+        <div class="bento-row-2">
+          <div class="week-strip-wrap">
+            <div class="week-nav">
+              <button class="week-nav-btn" onclick="shiftWeek(-1)">&lt;</button>
+              <span id="childWeekRange">This Week</span>
+              <button class="week-nav-btn" onclick="shiftWeek(1)">&gt;</button>
+            </div>
+            <div id="childWeekStrip" class="week-strip" aria-label="Week streak calendar"></div>
+            <div id="childWeekDetail" class="week-detail">Tap a day to view activity.</div>
+          </div>
+          <div class="gauge-well">
+            <div>
+              <div class="stat-val num" id="childGoalPct">0%</div>
+              <div class="stat-label">Goal / $<span id="childAllowanceUsd">0.00</span></div>
+            </div>
+            <svg width="84" height="50" viewBox="0 0 92 54" aria-hidden="true">
+              <path d="M 10 46 A 36 36 0 0 1 82 46" fill="none" stroke="var(--color-paper-3)" stroke-width="10" stroke-linecap="round" />
+              <path id="childGaugeArc" d="M 10 46 A 36 36 0 0 1 82 46" fill="none" stroke="var(--color-accent)" stroke-width="10" stroke-linecap="round" stroke-dasharray="113" stroke-dashoffset="113" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="row" style="margin-top: var(--space-md);">
+          <button class="btn" onclick="childHeartbeat(false)">Sync</button>
+          <button class="btn btn--primary" onclick="childRequestUnlock(10)">Use 10m</button>
+          <button class="btn" onclick="childReset()">Unpair</button>
+        </div>
+        <div id="childPolicyBanner" class="surface-well muted"></div>
+
+        <div class="surface-well">
+          <div class="row" style="justify-content:space-between;">
+            <div class="section-label" style="margin:0;">Daily Mood Check-In</div>
+            <span class="status-chip ok">+5 pts bonus</span>
+          </div>
+          <div class="mood-grid">
+            <button class="mood-btn active" onclick="selectMood('happy', this)">Happy</button>
+            <button class="mood-btn" onclick="selectMood('calm', this)">Calm</button>
+            <button class="mood-btn" onclick="selectMood('sleepy', this)">Sleepy</button>
+            <button class="mood-btn" onclick="selectMood('bored', this)">Bored</button>
+            <button class="mood-btn" onclick="selectMood('frustrated', this)">Frustrated</button>
+            <button class="mood-btn" onclick="selectMood('excited', this)">Excited</button>
+          </div>
+          <div class="row">
+            <input id="moodNoteInput" class="field" placeholder="Optional note about today..." />
+            <button class="btn btn--primary" onclick="submitChildMood()">Check In</button>
+          </div>
+        </div>
+
+        <div class="surface-well">
+          <div class="row" style="justify-content:space-between;margin-bottom:var(--space-xs);">
+            <div class="section-label" style="margin:0;">AI Buddy Coach</div>
+            <img src="/static/assets/buddy_mascot.jpg" width="30" height="30" style="border-radius:999px;object-fit:cover;" alt="Buddy mascot" />
+          </div>
+          <div id="coachChatThread" class="chat-thread"></div>
+          <div class="mood-grid">
+            <button class="mood-btn" onclick="quickCoachAsk('What tasks should I do next?')">Next mission</button>
+            <button class="mood-btn" onclick="quickCoachAsk('Give me a hint for my quiz')">Quiz hint</button>
+            <button class="mood-btn" onclick="quickCoachAsk('How many screen minutes can I unlock?')">My minutes</button>
+          </div>
+          <div class="row">
+            <input id="coachQuestionInput" class="field" placeholder="Chat with AI Buddy..." onkeydown="if(event.key==='Enter') askCoachWeb()" />
+            <button class="btn btn--primary" onclick="askCoachWeb()">Send</button>
+          </div>
+        </div>
+
+        <div class="surface-well">
+          <div class="row" style="justify-content:space-between;margin-bottom:var(--space-xs);">
+            <div class="section-label" style="margin:0;">Bidirectional Voice Assistant</div>
+            <label class="muted" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+              <input id="voiceHandsFree" type="checkbox" checked /> Auto-listen
+            </label>
+          </div>
+          <div id="voiceChatThread" class="chat-thread"></div>
+          <div class="row" style="margin-bottom: var(--space-xs);">
+            <button id="voiceMicBtn" class="btn btn--primary" onclick="toggleVoiceConversation()">Talk (Mic)</button>
+            <input id="voiceTextInput" class="field" placeholder="Or type to speak..." onkeydown="if(event.key==='Enter') sendVoiceText()" />
+            <button class="btn" onclick="sendVoiceText()">Speak</button>
+          </div>
+          <div id="voiceTesterLog" class="muted">Tap Talk (Mic) to speak back and forth.</div>
+        </div>
+
+        <div class="surface-well">
+          <div class="section-label">Family Leaderboard</div>
+          <div id="childPodium" class="podium-grid"></div>
+        </div>
+
+        <div class="surface-well">
+          <div class="section-label">Today’s approved tasks</div>
+          <div id="childTasksList"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="celebrateModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="celebrateTitle">
+    <div class="celebrate-card">
+      <img class="celebrate-hero" src="/static/assets/trophy_kid.jpg" width="136" height="136" alt="Trophy winner illustration" />
+      <h3 id="celebrateTitle" style="font-size: var(--text-xl);">Perfect Scorer</h3>
+      <p id="celebrateDesc" class="muted">Your hard work earned more screen-time rewards today.</p>
+      <div class="coins-pill num" id="celebrateCoins">+20 pts earned</div>
+      <button class="btn btn--primary" style="width:100%;" onclick="closeCelebrateModal()">Next Mission</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script>
+    let childToken = localStorage.getItem('yazh_child_token') || '';
+    let childId = localStorage.getItem('yazh_child_id') || '';
+    let childEventSource = null;
+    let activeConversationId = '';
+    let selectedMood = 'happy';
+    let childWeekOffset = 0;
+    let selectedDayDate = '';
+    let weekDaysCache = [];
+    let coachHistory = [];
+    let voiceHistory = [];
+    let speechRec = null;
+    let voiceListening = false;
+    let toastTimer = null;
+
+    function esc(val) {
+      return String(val ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function cleanErrorMessage(data, status) {
+      if (!data) return `Something went wrong (${status})`;
+      if (typeof data.detail === 'string') return data.detail;
+      if (Array.isArray(data.detail) && data.detail.length) {
+        return data.detail.map(d => d.msg || 'Invalid input').join(', ');
+      }
+      return `Request failed (${status})`;
+    }
+
+    function toast(msg, kind = 'ok') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `toast open ${kind === 'err' ? 'err' : 'ok'}`;
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.className = 'toast'; }, 3500);
+    }
+
+    function openCelebrateModal(pts, msg) {
+      document.getElementById('celebrateCoins').textContent = `+${pts} pts earned`;
+      document.getElementById('celebrateDesc').textContent = msg;
+      document.getElementById('celebrateModal').classList.add('open');
+    }
+
+    function closeCelebrateModal() {
+      document.getElementById('celebrateModal').classList.remove('open');
+    }
+
+    async function api(path, method = 'GET', body = null, useToken = true) {
+      const headers = { 'Content-Type': 'application/json' };
+      if (useToken && childToken) headers['Authorization'] = `Bearer ${childToken}`;
+      const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : null });
+      if (res.status === 204) return null;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(cleanErrorMessage(data, res.status));
+      return data;
+    }
+
+    function renderWeekStrip(weekDays) {
+      weekDaysCache = weekDays || [];
+      const el = document.getElementById('childWeekStrip');
+      const detailEl = document.getElementById('childWeekDetail');
+      const rangeEl = document.getElementById('childWeekRange');
+      if (!el || !weekDaysCache.length) return;
+      rangeEl.textContent = `${weekDaysCache[0].date.slice(5)} to ${weekDaysCache[6].date.slice(5)}`;
+      if (!selectedDayDate || !weekDaysCache.some(d => d.date === selectedDayDate)) {
+        const def = weekDaysCache.find(d => d.is_today) || weekDaysCache[0];
+        selectedDayDate = def.date;
+      }
+      el.innerHTML = weekDaysCache.map(d => {
+        const dayNum = (d.date || '').split('-')[2] || '';
+        const cls = `week-dot ${d.completed ? 'done' : ''} ${d.is_today ? 'today' : ''} ${d.date === selectedDayDate ? 'selected' : ''}`;
+        return `<button type="button" class="week-day" onclick="selectCalendarDay('${d.date}')"><span>${d.label}</span><span class="${cls}">${dayNum}</span></button>`;
+      }).join('');
+      const chosen = weekDaysCache.find(d => d.date === selectedDayDate) || weekDaysCache[0];
+      if (detailEl && chosen) detailEl.textContent = `${chosen.date}: ${chosen.summary || 'No activity logged'}`;
+    }
+
+    function selectCalendarDay(dateStr) {
+      selectedDayDate = dateStr;
+      renderWeekStrip(weekDaysCache);
+    }
+
+    async function shiftWeek(delta) {
+      childWeekOffset = Math.max(-12, Math.min(4, childWeekOffset + delta));
+      await refreshChildGamification();
+    }
+
+    function setGauge(pct) {
+      const arc = document.getElementById('childGaugeArc');
+      if (!arc) return;
+      const clamped = Math.max(0, Math.min(100, pct || 0));
+      arc.setAttribute('stroke-dashoffset', String(Math.round(113 * (1 - clamped / 100))));
+    }
+
+    function renderPodium(entries) {
+      const el = document.getElementById('childPodium');
+      if (!el) return;
+      if (!entries || !entries.length) { el.innerHTML = '<div class="muted">No siblings ranked yet.</div>'; return; }
+      const order = [
+        entries[1] ? { e: entries[1], cls: 'podium-rank-2' } : null,
+        { e: entries[0], cls: 'podium-rank-1' },
+        entries[2] ? { e: entries[2], cls: 'podium-rank-3' } : null,
+      ].filter(Boolean);
+      el.innerHTML = order.map(slot => `
+        <div class="podium-slot ${slot.cls}">
+          <div class="podium-num num">${slot.e.rank}</div>
+          <div>${slot.e.name}</div>
+          <div class="num">${slot.e.points_balance} pts</div>
+        </div>
+      `).join('');
+    }
+
+    function renderChatThread(containerId, items) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      el.innerHTML = items.map(item => {
+        const cls = item.flagged ? 'safety' : (item.role === 'user' ? 'user' : 'assistant');
+        return `<div class="chat-bubble ${cls}">${esc(item.text)}</div>`;
+      }).join('');
+      el.scrollTop = el.scrollHeight;
+    }
+
+    async function pairChildApp() {
+      try {
+        const code = document.getElementById('cPairCode').value.trim().toUpperCase();
+        const device_name = document.getElementById('cDevName').value.trim() || 'Child Browser';
+        const res = await api('/api/v1/auth/pair-device', 'POST', { code, device_name, is_device_owner: true }, false);
+        childToken = res.access_token;
+        childId = res.child_id;
+        localStorage.setItem('yazh_child_token', childToken);
+        localStorage.setItem('yazh_child_id', childId);
+        toast('Child app paired');
+        renderChildState();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    function childReset() {
+      childToken = '';
+      childId = '';
+      if (childEventSource) { childEventSource.close(); childEventSource = null; }
+      localStorage.removeItem('yazh_child_token');
+      localStorage.removeItem('yazh_child_id');
+      renderChildState();
+    }
+
+    function connectChildRealtime() {
+      if (childEventSource) childEventSource.close();
+      if (!childToken) return;
+      childEventSource = new EventSource(`/api/v1/devices/events?token=${encodeURIComponent(childToken)}`);
+      childEventSource.addEventListener('command', async (ev) => {
+        const data = JSON.parse(ev.data || '{}');
+        toast(`Live parent update: ${data.command_type}`);
+        await childHeartbeat(false);
+      });
+    }
+
+    async function renderChildState() {
+      const paired = !!childToken;
+      document.getElementById('childPairBox').style.display = paired ? 'none' : 'flex';
+      document.getElementById('childDashBox').style.display = paired ? 'block' : 'none';
+      const badge = document.getElementById('childStatusBadge');
+      badge.textContent = paired ? 'Paired (Live)' : 'Not Paired';
+      badge.className = paired ? 'status-chip ok' : 'status-chip warn';
+      if (paired) {
+        connectChildRealtime();
+        await Promise.all([childHeartbeat(false), loadChildTasks(), refreshChildGamification()]);
+      }
+    }
+
+    function selectMood(mood, btn) {
+      selectedMood = mood;
+      document.querySelectorAll('.mood-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+    }
+
+    async function submitChildMood() {
+      if (!childId || !childToken) return;
+      try {
+        const note = document.getElementById('moodNoteInput').value.trim() || null;
+        const res = await api(`/api/v1/children/${childId}/moods`, 'POST', { mood: selectedMood, note });
+        document.getElementById('moodNoteInput').value = '';
+        if (res.points_awarded > 0) {
+          openCelebrateModal(res.points_awarded, `Mood logged (${res.mood})! Keep checking in daily.`);
+        } else {
+          toast(`Mood updated (${res.mood}). Balance: ${res.points_balance} pts`);
+        }
+        await refreshChildGamification();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    function quickCoachAsk(promptText) {
+      document.getElementById('coachQuestionInput').value = promptText;
+      askCoachWeb();
+    }
+
+    async function askCoachWeb() {
+      if (!childId || !childToken) return;
+      const input = document.getElementById('coachQuestionInput');
+      const q = input.value.trim();
+      if (!q) return;
+      try {
+        const historyPayload = coachHistory.slice(-6).map(m => ({ role: m.role, text: m.text }));
+        coachHistory.push({ role: 'user', text: q });
+        renderChatThread('coachChatThread', coachHistory);
+        input.value = '';
+        const res = await api(`/api/v1/children/${childId}/ask`, 'POST', { question: q, history: historyPayload });
+        coachHistory.push({ role: 'assistant', text: res.answer, flagged: res.flagged_safety });
+        renderChatThread('coachChatThread', coachHistory);
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function processVoiceTurn(userText, spokenMode = true) {
+      if (!childId || !childToken) return;
+      try {
+        if (!activeConversationId) {
+          const s = await api(`/api/v1/children/${childId}/voice/session`, 'POST', {});
+          activeConversationId = s.conversation_id;
+          window._voiceModeLabel = s.mode === 'elevenlabs_live' ? 'ElevenLabs ConvAI (Live)' : 'Browser Speech (Local Buddy)';
+        }
+        const historyPayload = voiceHistory.slice(-6).map(m => ({ role: m.role, text: m.text }));
+        voiceHistory.push({ role: 'user', text: userText });
+        renderChatThread('voiceChatThread', voiceHistory);
+
+        const res = await api(`/api/v1/children/${childId}/voice/turn`, 'POST', {
+          conversation_id: activeConversationId,
+          user_text: userText,
+          history: historyPayload,
+        });
+        activeConversationId = res.conversation_id;
+        voiceHistory.push({ role: 'assistant', text: res.reply_text, flagged: res.flagged_safety });
+        renderChatThread('voiceChatThread', voiceHistory);
+        const modeTxt = window._voiceModeLabel || 'Browser Speech (Local Buddy)';
+        document.getElementById('voiceTesterLog').textContent = res.tool_executed
+          ? `${modeTxt} | Action: ${res.tool_executed} (Balance: ${res.points_balance} pts)`
+          : `${modeTxt} (Balance: ${res.points_balance} pts)`;
+
+        if (res.points_awarded > 0) {
+          openCelebrateModal(res.points_awarded, 'Answered by voice! Points added to your wallet.');
+          await Promise.all([loadChildTasks(), refreshChildGamification()]);
+        }
+
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(res.reply_text);
+          utter.onend = () => {
+            if (spokenMode && document.getElementById('voiceHandsFree')?.checked) startSpeechListening();
+          };
+          window.speechSynthesis.speak(utter);
+        }
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    function startSpeechListening() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        document.getElementById('voiceTesterLog').textContent = 'Browser mic not available; type above and click Speak.';
+        return;
+      }
+      if (speechRec) { try { speechRec.abort(); } catch {} }
+      speechRec = new SR();
+      speechRec.lang = 'en-US';
+      speechRec.interimResults = false;
+      speechRec.maxAlternatives = 1;
+      voiceListening = true;
+      document.getElementById('voiceMicBtn').textContent = 'Listening...';
+      document.getElementById('voiceTesterLog').textContent = 'Listening... speak your question or quiz answer.';
+      speechRec.onresult = async (ev) => {
+        const heard = ev.results?.[0]?.[0]?.transcript || '';
+        voiceListening = false;
+        document.getElementById('voiceMicBtn').textContent = 'Talk (Mic)';
+        if (heard.trim()) await processVoiceTurn(heard.trim(), true);
+      };
+      speechRec.onerror = () => {
+        voiceListening = false;
+        document.getElementById('voiceMicBtn').textContent = 'Talk (Mic)';
+      };
+      speechRec.onend = () => {
+        voiceListening = false;
+        document.getElementById('voiceMicBtn').textContent = 'Talk (Mic)';
+      };
+      speechRec.start();
+    }
+
+    function toggleVoiceConversation() {
+      if (voiceListening && speechRec) {
+        speechRec.stop();
+        voiceListening = false;
+        document.getElementById('voiceMicBtn').textContent = 'Talk (Mic)';
+        return;
+      }
+      startSpeechListening();
+    }
+
+    async function sendVoiceText() {
+      const el = document.getElementById('voiceTextInput');
+      const txt = el.value.trim();
+      if (!txt) return;
+      el.value = '';
+      await processVoiceTurn(txt, false);
+    }
+
+    async function refreshChildGamification() {
+      if (!childId || !childToken) return;
+      try {
+        const [gamif, board] = await Promise.all([
+          api(`/api/v1/children/${childId}/gamification?week_offset=${childWeekOffset}`),
+          api(`/api/v1/children/${childId}/leaderboard`),
+        ]);
+        document.getElementById('childWelcomeName').textContent = gamif.child_name;
+        document.getElementById('childPointsBadge').textContent = gamif.points_balance;
+        document.getElementById('childStreakBadge').textContent = `${gamif.current_streak}d streak`;
+        document.getElementById('childAllowanceUsd').textContent = gamif.allowance_usd.toFixed(2);
+        document.getElementById('childGoalPct').textContent = `${gamif.daily_goal_pct}%`;
+        renderWeekStrip(gamif.week_days);
+        setGauge(gamif.daily_goal_pct);
+        renderPodium(board);
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function childHeartbeat(tamperDetected) {
+      try {
+        const res = await api('/api/v1/devices/heartbeat', 'POST', {
+          agent_version: '0.1.0-web',
+          is_device_owner: false,
+          tamper_detected: tamperDetected,
+          tamper_reason: tamperDetected ? 'Browser heartbeat test' : '',
+          installed_apps: [],
+          usage_today: [],
+        });
+        const banner = document.getElementById('childPolicyBanner');
+        if (res.force_locked) {
+          banner.innerHTML = '<span class="status-chip err">Device Paused by Parent</span> Screen unlocks are paused until your parent unfreezes access.';
+        } else if (res.active_grants && res.active_grants.length) {
+          const mins = res.active_grants.reduce((acc, g) => acc + (g.minutes || 0), 0);
+          banner.innerHTML = `<span class="status-chip ok">Screen Time Unlocked</span> ${mins}m active grant window.`;
+        } else {
+          banner.innerHTML = '<span class="status-chip">Guarded Mode</span> Complete a mission below to earn screen-time points.';
+        }
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    function pickQuizOption(taskId, optionText) {
+      const el = document.getElementById(`ans-${taskId}`);
+      if (el) el.value = optionText;
+    }
+
+    async function loadChildTasks() {
+      try {
+        const tasks = await api(`/api/v1/children/${childId}/tasks`);
+        const box = document.getElementById('childTasksList');
+        box.innerHTML = tasks.length ? '' : '<div class="empty-state muted">No approved tasks yet. Ask your parent to approve today\'s AI plan!</div>';
+        tasks.forEach(t => {
+          const q = t.questions && t.questions.length ? t.questions[0] : null;
+          const descHtml = t.description ? `<div class="muted" style="margin-top:4px;">${esc(t.description)}</div>` : '';
+          const qPrompt = q ? `<div style="margin-top:6px;font-weight:700;">Quiz: ${esc(q.prompt)}</div>` : '';
+          const optsHtml = (q && Array.isArray(q.options) && q.options.length)
+            ? `<div class="mood-grid" style="margin-top:6px;">${q.options.map(o => `<button type="button" class="mood-btn" onclick='pickQuizOption("${t.id}", ${JSON.stringify(String(o))})'>${esc(o)}</button>`).join('')}</div>`
+            : '';
+          const canSubmit = t.status === 'approved' || t.status === 'in_progress';
+          const statusCls = t.status === 'verified' ? 'ok' : (t.status === 'submitted' ? 'warn' : '');
+          box.innerHTML += `<div class="list-row" style="display:block;">
+            <div class="row" style="justify-content:space-between;">
+              <strong>${esc(t.title)} (+${t.points} pts)</strong>
+              <span class="status-chip ${statusCls}">${esc(t.status)} · ${esc(t.verification_type)}</span>
+            </div>
+            ${descHtml}
+            ${qPrompt}
+            ${optsHtml}
+            ${canSubmit ? `<div class="row" style="margin-top:8px;">
+              <input id="ans-${t.id}" class="field" placeholder="${q ? 'Type or tap your quiz answer' : 'Write a short summary or attach a photo'}" />
+              <input id="file-${t.id}" class="field" type="file" accept="image/*" style="max-width:200px;padding-top:6px;" />
+              <button class="btn btn--primary" onclick="childSubmit('${t.id}')">Submit</button>
+            </div>` : ''}
+          </div>`;
+        });
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function childSubmit(taskId) {
+      try {
+        let ans = (document.getElementById(`ans-${taskId}`)?.value || '').trim();
+        let evidenceType = 'text';
+        const fileEl = document.getElementById(`file-${taskId}`);
+        const hasFile = !!(fileEl && fileEl.files && fileEl.files[0]);
+        if (!hasFile && !ans) {
+          return toast('Enter an answer/summary or attach a photo first.', 'err');
+        }
+        if (hasFile) {
+          const fd = new FormData();
+          fd.append('file', fileEl.files[0]);
+          const upRes = await fetch(`/api/v1/tasks/${taskId}/evidence`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${childToken}` },
+            body: fd,
+          });
+          if (!upRes.ok) throw new Error('Photo upload failed');
+          const upData = await upRes.json();
+          ans = upData.evidence_ref;
+          evidenceType = 'photo';
+        }
+        const res = await api(`/api/v1/tasks/${taskId}/submit`, 'POST', {
+          client_uuid: crypto.randomUUID(),
+          evidence_type: evidenceType,
+          evidence_ref: ans,
+          answer_text: ans,
+        });
+        if (res.points_awarded > 0) {
+          openCelebrateModal(res.points_awarded, res.ai_feedback || 'Awesome job completing your mission! Balance updated.');
+        } else {
+          const msg = res.ai_feedback || `Submitted (${res.parent_decision})`;
+          toast(msg, res.parent_decision === 'rejected' ? 'err' : 'ok');
+        }
+        await Promise.all([loadChildTasks(), refreshChildGamification()]);
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function childRequestUnlock(mins) {
+      try {
+        const g = await api(`/api/v1/children/${childId}/unlock-requests`, 'POST', { minutes: mins });
+        toast(`Screen window granted: ${g.minutes}m`);
+        await Promise.all([childHeartbeat(false), refreshChildGamification()]);
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    renderChildState();
+  </script>
+</body>
+</html>
