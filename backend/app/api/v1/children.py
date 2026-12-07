@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, time as dt_time, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -781,12 +781,15 @@ def get_child_gamification(
     now = utc_now()
     today = now.date()
 
+    today_start = datetime.combine(today, dt_time.min, tzinfo=timezone.utc)
+    today_end = today_start + timedelta(days=1)
     unlocked_today = (
         db.query(func.coalesce(func.sum(UnlockGrant.minutes), 0))
         .filter(
             UnlockGrant.child_id == child_id,
             UnlockGrant.revoked.is_(False),
-            func.date(UnlockGrant.issued_at) == today.isoformat(),
+            UnlockGrant.issued_at >= today_start,
+            UnlockGrant.issued_at < today_end,
         )
         .scalar()
     ) or 0

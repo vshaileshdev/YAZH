@@ -11,15 +11,15 @@ YAZH replaces rigid screen-time conflicts with an **earn-to-unlock** learning lo
 
 | Resource | Link / Command | Notes |
 |---|---|---|
-| **GitHub Repository** | `https://github.com/vshaileshdev/YAZH` *(verify push status below)* | Synchronized codebase with visible architecture diagram (`docs/architecture.md`) |
-| **Live Hosted Web Demo** | *See Deployment Status below / `render.yaml` Blueprint ready* | External cloud deployment requires user hosting login (`Render`/`Vercel`/`HuggingFace` unauthenticated in environment) |
-| **Local Preview Server** | `http://127.0.0.1:8008/` (`--workers 1`) | Pre-seeded local preview running during verification (`yazh_final_preview.db`) |
-| **Landing Page & `9:16` Reel** | `/` (`http://127.0.0.1:8008/`) | Creative 3D UI, orbiting feature widgets, chapter-synced product reel (`yazh_promo_9x16.mp4`) |
-| **Combined Workbench** | `/console` (`http://127.0.0.1:8008/console`) | Side-by-side Parent Console + Child Device Simulator (`Live SSE`) |
-| **Parent Portal** | `/parent` (`http://127.0.0.1:8008/parent`) | Remote locks, AI task approvals, policies, alerts, weekly reports & TOTP 2FA |
-| **Child App** | `/child` (`http://127.0.0.1:8008/child`) | Missions, mood check-ins (+5 pts), AI Buddy voice/chat coach & leaderboard |
-| **OpenAPI / Swagger UI** | `/docs` (`http://127.0.0.1:8008/docs`) | Interactive REST API explorer |
-| **Demo Walkthrough Video** | `DEMO_VIDEO/YAZH_HACKATHON_DEMO.mp4` | Genuine Edge browser E2E walkthrough (`1280×720`, `28.44s`, `0` console errors) |
+| **Live Public Web Demo** | **https://yazh-web-api.onrender.com** | Hosted on Render Cloud (Free Web + Free PostgreSQL via `render.yaml`) |
+| **Live Health Check** | https://yazh-web-api.onrender.com/health | Returns `{"status":"ok","environment":"production"}` |
+| **Landing Page & `9:16` Reel** | https://yazh-web-api.onrender.com/ | Creative 3D UI, orbiting feature widgets, chapter-synced product reel (`yazh_promo_9x16.mp4`) |
+| **Combined Workbench** | https://yazh-web-api.onrender.com/console | Side-by-side Parent Console + Child Device Simulator (`Live SSE`) |
+| **Parent Portal** | https://yazh-web-api.onrender.com/parent | Remote locks, AI task approvals, policies, alerts, weekly reports & TOTP 2FA |
+| **Child App** | https://yazh-web-api.onrender.com/child | Missions, mood check-ins (+5 pts), AI Buddy voice/chat coach & leaderboard |
+| **OpenAPI / Swagger UI** | https://yazh-web-api.onrender.com/docs | Interactive REST API explorer |
+| **GitHub Repository** | https://github.com/vshaileshdev/YAZH | Synchronized codebase with visible architecture diagram (`docs/architecture.md`) |
+| **Demo Walkthrough Video** | `DEMO_VIDEO/YAZH_HACKATHON_DEMO.mp4` *(local package)* | Genuine Edge browser E2E walkthrough (`1280×720`, `28.44s`, `0` console errors) |
 | **Prebuilt Parent APK** | `/downloads/parent-app.apk` | Built at `android-apps/parent-app/build/outputs/apk/release/parent-app-release.apk` |
 | **Prebuilt Child APK** | `/downloads/child-app.apk` | Built at `android-apps/child-app/build/outputs/apk/release/child-app-release.apk` |
 
@@ -27,12 +27,12 @@ YAZH replaces rigid screen-time conflicts with an **earn-to-unlock** learning lo
 
 | Role | Field / Credentials | Notes |
 |---|---|---|
-| **Parent Account (Pre-Seeded Preview)** | `judge.parent@example.com` / `JudgeDemo#2026!` | Pre-seeded cleanly in local preview DB (`Display Name: Judge Demo Parent`, child: `Meera`) |
-| **Parent Account (Fresh Sandbox Defaults)** | `anita@example.com` / `Password123!` (`Anita`) | Pre-filled starter form values when initializing a blank local DB |
-| **Child Profile** | `Meera` -> **`Generate Pairing Code`** -> `/child` | Generates 6-character code (`S4ZHD2` verified in demo run) |
+| **Parent Account (Live Render & Preview)** | `judge.parent@example.com` / `JudgeDemo#2026!` | Seeded on Render PostgreSQL (`Display Name: Judge Demo Parent`, child: `Meera`) |
+| **Parent Account (Fresh Sandbox Defaults)** | `anita@example.com` / `Password123!` (`Anita`) | Pre-filled starter form values when initializing a blank DB |
+| **Child Profile** | `Meera` -> **`Generate Pairing Code`** -> `/child` | Generates 6-character code on `/parent` or left pane of `/console` |
 | **Teacher Account** | **Not applicable** | No educator/teacher role or portal is implemented in the current YAZH codebase |
 
-> **First-time flow on `/console` or `/parent`:** Click **Sign In** with `judge.parent@example.com` / `JudgeDemo#2026!` (or **Create Parent Account** on a fresh DB) → select or add `Meera` → click **Generate Pairing Code** → paste the 6-character code into `/child` (or right pane of `/console`) → click **Pair Child App**.
+> **First-time flow on https://yazh-web-api.onrender.com/console or `/parent`:** Click **Sign In** with `judge.parent@example.com` / `JudgeDemo#2026!` (or **Create Parent Account** on a fresh DB) → select or add `Meera` → click **Generate Pairing Code** → paste the 6-character code into `/child` (or right pane of `/console`) → click **Pair Child App**. *(Note: Render Free tier may sleep after inactivity and take ~30–50s on first cold request.)*
 
 ---
 
@@ -213,8 +213,8 @@ YAZH/
 ## How to Use the System (Step-by-Step Guide)
 
 ### 1. Combined Quick Demo (`/console`)
-1. Open `http://127.0.0.1:8008/console` (or `http://127.0.0.1:8000/console` on default port).
-2. On the **Parent Console** (left card), click **Sign In** with `judge.parent@example.com` / `JudgeDemo#2026!` (or click **Create Parent Account** on a fresh DB with `anita@example.com` / `Password123!`).
+1. Open **https://yazh-web-api.onrender.com/console** (or `/console` on local dev).
+2. On the **Parent Console** (left card), click **Sign In** with `judge.parent@example.com` / `JudgeDemo#2026!` (or click **Create Parent Account** on a blank DB with `anita@example.com` / `Password123!`).
 3. Select or add a child profile (e.g., `Meera`) and click **Generate Pairing Code** under **Remote Control**.
 4. On the **Child Bento Experience** (right card), paste the 6-character code and click **Pair Child Device**.
 5. Approve or assign tasks (`Tasks & AI Plan` → **Generate AI Daily Plan** → **Approve All Proposed**).
@@ -250,13 +250,13 @@ Key environment settings in `backend/.env.example`:
 
 ---
 
-## Setup, Running Locally & Deployment
+## Local Development & Cloud Deployment
 
 ### Prerequisites
 - Python `3.10+` (verified on Python `3.13.15` and `3.10.10`)
 - *(Optional)* JDK 17/21 + Android SDK if recompiling `android-apps/` APKs (prebuilt APKs already included)
 
-### Run Backend & Web Portals Locally
+### Local Development (Run Backend & Portals Locally)
 
 ```powershell
 cd backend
@@ -267,12 +267,15 @@ python -m venv .venv
 .\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
+Open `http://127.0.0.1:8000/` in your browser.
+
 > **Important:** Keep `--workers 1` while `RealtimeCommandBus` runs process-local in-memory SSE pub/sub.  
 > *(Windows note: If Smart App Control blocks DLLs on a secondary drive, create `.venv` under `C:\Users\<User>\...` and invoke that interpreter from `backend/`.)*
 
-### Production Deployment Readiness
-- Included **[`render.yaml`](render.yaml)** (Free-tier Render Blueprint wiring `backend/` FastAPI service, `alembic upgrade head`, `/health` check, and Render PostgreSQL) plus `deploy/docker-compose.prod.yml` and `deploy/Caddyfile` (`X25519MLKEM768` TLS 1.3).
-- Public internet hosting was **not deployed automatically** because no cloud hosting CLI/account (`Render`, `Vercel`, `Netlify`, `HuggingFace`, `Fly.io`, `GCP`) is authenticated in the local workspace/browser.
+### Production Deployment (Live on Render Cloud)
+- **Live Service:** **https://yazh-web-api.onrender.com** (`yazh-web-api` Free Web Service + `yazh-postgres` Free PostgreSQL via [`render.yaml`](render.yaml)).
+- **Startup Command:** `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1` (migration-before-start on Free plan).
+- **Container Blueprint:** `deploy/docker-compose.prod.yml` and `deploy/Caddyfile` (`X25519MLKEM768` TLS 1.3) remain available for custom VPS/container deployments.
 
 ---
 
