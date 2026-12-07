@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -9,6 +10,16 @@ class Settings(BaseSettings):
     environment: str = "development"
     database_url: str = "sqlite:///./yazh_dev.db"
     redis_url: str = "redis://localhost:6379/0"
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _normalize_postgres_driver(cls, v: str) -> str:
+        val = str(v or "").strip()
+        if val.startswith("postgres://"):
+            return "postgresql+psycopg://" + val[len("postgres://"):]
+        if val.startswith("postgresql://") and not val.startswith("postgresql+"):
+            return "postgresql+psycopg://" + val[len("postgresql://"):]
+        return val
 
     jwt_secret_key: str = "dev-only-change-me-32-bytes-minimum-secret"
     jwt_algorithm: str = "HS256"
