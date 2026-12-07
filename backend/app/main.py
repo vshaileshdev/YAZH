@@ -75,16 +75,19 @@ def child_portal():
     return FileResponse(STATIC_DIR / "child.html")
 
 
-@app.get("/downloads/{apk_name}", include_in_schema=False)
+@app.api_route("/downloads/{apk_name}", methods=["GET", "HEAD"], include_in_schema=False)
 def download_apk(apk_name: str):
     from fastapi import HTTPException
 
+    bundled_dir = Path(__file__).resolve().parent / "downloads"
     mapping = {
         "parent-app.apk": [
+            bundled_dir / "parent-app.apk",
             ANDROID_ROOT / "parent-app/build/outputs/apk/release/parent-app-release.apk",
             ANDROID_ROOT / "parent-app/build/outputs/apk/debug/parent-app-debug.apk",
         ],
         "child-app.apk": [
+            bundled_dir / "child-app.apk",
             ANDROID_ROOT / "child-app/build/outputs/apk/release/child-app-release.apk",
             ANDROID_ROOT / "child-app/build/outputs/apk/debug/child-app-debug.apk",
         ],
@@ -92,7 +95,11 @@ def download_apk(apk_name: str):
     candidates = mapping.get(apk_name, [])
     for path in candidates:
         if path.exists():
-            return FileResponse(path, media_type="application/vnd.android.package-archive", filename=apk_name)
+            return FileResponse(
+                path,
+                media_type="application/vnd.android.package-archive",
+                filename=apk_name,
+            )
     raise HTTPException(status_code=404, detail="APK not built yet")
 
 

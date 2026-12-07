@@ -20,8 +20,8 @@ YAZH replaces rigid screen-time conflicts with an **earn-to-unlock** learning lo
 | **OpenAPI / Swagger UI** | https://yazh-web-api.onrender.com/docs | Interactive REST API explorer |
 | **GitHub Repository** | https://github.com/vshaileshdev/YAZH | Synchronized codebase with visible architecture diagram (`docs/architecture.md`) |
 | **Demo Walkthrough Video** | `DEMO_VIDEO/YAZH_HACKATHON_DEMO.mp4` *(local package)* | Genuine Edge browser E2E walkthrough (`1280×720`, `28.44s`, `0` console errors) |
-| **Prebuilt Parent APK** | `/downloads/parent-app.apk` | Built at `android-apps/parent-app/build/outputs/apk/release/parent-app-release.apk` |
-| **Prebuilt Child APK** | `/downloads/child-app.apk` | Built at `android-apps/child-app/build/outputs/apk/release/child-app-release.apk` |
+| **Prebuilt Parent APK** | https://yazh-web-api.onrender.com/downloads/parent-app.apk | Signed release APK (`application/vnd.android.package-archive`) |
+| **Prebuilt Child APK** | https://yazh-web-api.onrender.com/downloads/child-app.apk | Signed release APK (`application/vnd.android.package-archive`) |
 
 ### Judge Test Credentials & Implemented Roles
 

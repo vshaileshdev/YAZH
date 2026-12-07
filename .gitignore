@@ -21,6 +21,7 @@ android-apps/local.properties
 *.keystore
 *.jks
 *.apk
+!backend/app/downloads/*.apk
 *.aab
 android-apps/keystore.properties
 google-services.json
