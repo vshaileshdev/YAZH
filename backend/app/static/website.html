@@ -91,9 +91,11 @@
             <img
               id="heroMascot3d"
               class="hero-mascot-3d"
-              src="/static/assets/figma/mascot_3d.png"
+              src="/static/assets/figma/mascot_3d.webp"
               width="708"
               height="753"
+              fetchpriority="high"
+              decoding="async"
               alt="YAZH 3D Buddy Mascot"
             />
             <img
@@ -142,7 +144,7 @@
                   class="reel-video-el"
                   src="/static/assets/yazh_promo_9x16.mp4"
                   playsinline
-                  preload="metadata"
+                  preload="none"
                   onclick="toggleReelPlay()"
                 ></video>
 
@@ -316,7 +318,7 @@
                 </div>
               </div>
               <div class="celebrate-mini">
-                <img src="/static/assets/trophy_kid.jpg" width="800" height="800" alt="Trophy celebration mascot" />
+                <img src="/static/assets/trophy_kid.webp" width="800" height="800" loading="lazy" decoding="async" alt="Trophy celebration mascot" />
                 <div>
                   <div style="font-weight: 800;">Perfect Scorer</div>
                   <div style="font-size: var(--text-sm); color: var(--color-muted);">+20 coins added to your family wallet</div>
