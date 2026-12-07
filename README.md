@@ -168,7 +168,8 @@ sequenceDiagram
         C->>B: Bind ID (POST /voice/session/{sid}/bind, 409 conflict guard)
     end
 
-    C<-->EL: 2. Voice dialog / synthesized audio
+    C->>EL: 2. Real-time voice / TTS audio request
+    EL-->>C: Synthesized MP3 reply or ConvAI audio stream
     EL->>B: 3. Tool call (POST /api/v1/webhooks/elevenlabs/tool + X-Webhook-Secret)
     Note over B: Constant-time HMAC verification (fails closed: 503/401)<br/>Tools: get_daily_tasks · start_task · submit_answer · request_hint · check_reward_balance · request_screen_unlock
     B-->>EL: Deterministic points / hint / HMAC-signed grant response

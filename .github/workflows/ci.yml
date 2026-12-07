@@ -19,7 +19,7 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Run pytest
-        run: pytest -v
+        run: python -m pytest -v
       - name: Verify Alembic migration up/down
         run: alembic upgrade head
         env:
