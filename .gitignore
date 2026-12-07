@@ -30,3 +30,13 @@ google-services.json
 Thumbs.db
 .hallmark/
 .gravitas/
+
+# Presentation & Pitch Deck Artifacts (kept locally outside repo)
+*.ppt
+*.pptx
+VYUH11_HACK_*.pdf
+YAZH_MOP_FINAL.pdf
+MOP_PRESENTATION/
+MOP_PRESENTATION_FINAL/
+SLIDE_PREVIEWS/
+PRESENTER_SCRIPT*.md
