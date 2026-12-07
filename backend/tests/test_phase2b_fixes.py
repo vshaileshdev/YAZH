@@ -13,6 +13,7 @@ from app.db.base import Base  # noqa: E402
 from app.db.session import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import QuizAttempt  # noqa: E402
+from app.services.llm_provider import reset_provider_state  # noqa: E402
 from app.services.push import command_bus  # noqa: E402
 
 
@@ -20,10 +21,12 @@ from app.services.push import command_bus  # noqa: E402
 def reset_db(monkeypatch):
     monkeypatch.setenv("ELEVENLABS_WEBHOOK_SECRET", "phase2b-test-secret")
     get_settings.cache_clear()
+    reset_provider_state()
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     yield
     get_settings.cache_clear()
+    reset_provider_state()
 
 
 client = TestClient(app)
@@ -296,3 +299,54 @@ def test_prevent_point_farming_and_proposed_task_submission():
         },
     )
     assert wh_bad_id.status_code == 400
+
+
+def test_elevenlabs_tts_and_voice_status_with_fallback(monkeypatch):
+    # 1. Unconfigured ElevenLabs keys report local_browser_speech honestly
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "")
+    monkeypatch.setenv("ELEVENLABS_AGENT_ID", "")
+    get_settings.cache_clear()
+    st_res = client.get("/api/v1/auth/voice-status")
+    assert st_res.status_code == 200
+    assert st_res.json()["active_mode"] == "local_browser_speech"
+    assert st_res.json()["elevenlabs_tts_enabled"] is False
+
+    # 2. When ELEVENLABS_API_KEY is configured, /voice/turn calls ElevenLabs TTS and returns MP3 audio
+    _, c_headers, child_id = _setup_parent_child()
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "test-el-key")
+    get_settings.cache_clear()
+
+    st_live = client.get("/api/v1/auth/voice-status")
+    assert st_live.status_code == 200
+    assert st_live.json()["active_mode"] == "elevenlabs_tts"
+
+    class _ElevenTtsOk:
+        status_code = 200
+        content = b"ID3-MOCK-MP3-BYTES"
+
+    with patch("app.services.voice.httpx.post", return_value=_ElevenTtsOk()):
+        turn_ok = client.post(
+            f"/api/v1/children/{child_id}/voice/turn",
+            headers=c_headers,
+            json={"user_text": "What missions do I have today?"},
+        )
+    assert turn_ok.status_code == 200
+    body_ok = turn_ok.json()
+    assert body_ok["voice_provider"] == "elevenlabs_tts"
+    assert body_ok["audio_mime"] == "audio/mpeg"
+    assert body_ok["audio_base64"]
+
+    # 3. Upstream ElevenLabs failure degrades cleanly to local_browser_speech with no exception
+    class _ElevenTtsErr:
+        status_code = 401
+        content = b""
+
+    with patch("app.services.voice.httpx.post", return_value=_ElevenTtsErr()):
+        turn_fb = client.post(
+            f"/api/v1/children/{child_id}/voice/turn",
+            headers=c_headers,
+            json={"conversation_id": body_ok["conversation_id"], "user_text": "check balance"},
+        )
+    assert turn_fb.status_code == 200
+    assert turn_fb.json()["voice_provider"] == "local_browser_speech"
+    assert turn_fb.json()["audio_base64"] is None

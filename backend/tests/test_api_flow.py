@@ -31,16 +31,17 @@ client = TestClient(app)
 def test_webapp_root_serves_html():
     home = client.get("/")
     assert home.status_code == 200
-    assert "YAZH Family" in home.text
+    assert "YAZH" in home.text
+    assert "yazh_promo_9x16.mp4" in home.text
     console = client.get("/console")
     assert console.status_code == 200
     assert "Parent Console" in console.text
     parent = client.get("/parent")
     assert parent.status_code == 200
-    assert "YAZH Parent" in parent.text
+    assert "Parent Studio" in parent.text
     child = client.get("/child")
     assert child.status_code == 200
-    assert "YAZH Child" in child.text
+    assert "Mission Studio" in child.text
 
 
 def test_full_parent_child_control_flow():

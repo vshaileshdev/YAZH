@@ -23,11 +23,24 @@ class Settings(BaseSettings):
     elevenlabs_agent_id: str = ""
     elevenlabs_webhook_secret: str = ""
     elevenlabs_tts_model: str = "eleven_flash_v2_5"
+    elevenlabs_voice_id: str = "EXAVITQu4vr4xnSDxMaL"
     fcm_credentials_json: str = ""
+    emergent_api_key: str = ""
+    emergent_llm_key: str = ""
+    emergent_base_url: str = "https://integrations.emergentagent.com/llm"
+    emergent_model: str = "gemini-2.5-flash"
+    emergent_timeout_secs: float = 12.0
     llm_api_key: str = ""
     llm_model: str = "gemini-2.5-flash"
     llm_fallback_model: str = "gemini-2.0-flash-lite"
     llm_max_calls_per_min: int = 6
+
+    @property
+    def resolved_emergent_key(self) -> str:
+        key = (self.emergent_api_key or self.emergent_llm_key or "").strip()
+        if not key and self.llm_api_key.strip().startswith("sk-emergent-"):
+            return self.llm_api_key.strip()
+        return key
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

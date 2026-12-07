@@ -17,8 +17,70 @@ from app.models import (
 from app.services.policy import get_points_balance
 
 
+def analyze_learning_progress(tasks: list[Task], attempts: list[QuizAttempt]) -> dict:
+    """Derive factual strengths, learning gaps, and recommended goals from stored task & quiz data."""
+    category_breakdown: dict[str, dict[str, int]] = {}
+    for t in tasks:
+        bucket = category_breakdown.setdefault(t.category, {"total": 0, "verified": 0})
+        bucket["total"] += 1
+        if t.status == "verified":
+            bucket["verified"] += 1
+
+    difficulty_breakdown: dict[str, dict[str, float | int]] = {}
+    for lvl in (1, 2, 3):
+        lvl_attempts = [a for a in attempts if int(a.difficulty or 1) == lvl]
+        if lvl_attempts:
+            ok = sum(1 for a in lvl_attempts if a.is_correct)
+            difficulty_breakdown[f"level_{lvl}"] = {
+                "attempts": len(lvl_attempts),
+                "correct": ok,
+                "accuracy_pct": round((ok / len(lvl_attempts)) * 100.0, 1),
+            }
+
+    strengths: list[str] = []
+    learning_gaps: list[str] = []
+
+    for cat, counts in category_breakdown.items():
+        if counts["total"] > 0:
+            pct = (counts["verified"] / counts["total"]) * 100.0
+            if counts["verified"] >= 1 and pct >= 75.0:
+                strengths.append(f"Consistent follow-through in {cat} ({counts['verified']}/{counts['total']} completed)")
+            elif counts["verified"] == 0:
+                learning_gaps.append(f"No verified {cat} tasks yet ({counts['total']} pending/incomplete)")
+
+    if attempts:
+        overall_acc = (sum(1 for a in attempts if a.is_correct) / len(attempts)) * 100.0
+        if overall_acc >= 80.0:
+            strengths.append(f"Strong quiz mastery ({round(overall_acc, 1)}% accuracy across {len(attempts)} attempts)")
+        elif overall_acc < 60.0:
+            learning_gaps.append(f"Quiz accuracy needs reinforcement ({round(overall_acc, 1)}% across {len(attempts)} attempts)")
+        adaptive_level = 3 if overall_acc >= 80.0 else (2 if overall_acc >= 50.0 else 1)
+    else:
+        adaptive_level = 1
+        learning_gaps.append("No quiz attempts recorded in the last 7 days")
+
+    if not strengths:
+        strengths.append("Building baseline routine — approve a daily plan to measure strengths.")
+
+    if learning_gaps and any("quiz accuracy" in g.lower() for g in learning_gaps):
+        recommended_goal = "Practice step-by-step level-1/2 quizzes with Buddy hints before stepping up difficulty."
+    elif category_breakdown.get("reading", {}).get("verified", 0) == 0:
+        recommended_goal = "Add a 15-minute reading summary mission to strengthen comprehension."
+    else:
+        recommended_goal = f"Challenge with a level-{min(3, adaptive_level + (1 if adaptive_level < 3 else 0))} reasoning task."
+
+    return {
+        "adaptive_level": adaptive_level,
+        "strengths": strengths,
+        "learning_gaps": learning_gaps,
+        "recommended_goal": recommended_goal,
+        "category_breakdown": category_breakdown,
+        "difficulty_breakdown": difficulty_breakdown,
+    }
+
+
 def compute_weekly_report(db: Session, child_id: UUID) -> dict:
-    """Aggregate 7-day tasks, reading/quiz metrics, app usage, and generate wellbeing insights."""
+    """Aggregate 7-day tasks, reading/quiz metrics, app usage, and generate learning/wellbeing insights."""
     now = utc_now()
     end_date = now.date()
     start_date = end_date - timedelta(days=6)
@@ -71,7 +133,8 @@ def compute_weekly_report(db: Session, child_id: UUID) -> dict:
         .scalar()
     ) or 0
 
-    # Generate actionable wellbeing insight if none exists for today's period
+    progress = analyze_learning_progress(tasks, attempts)
+
     insight_msg = _derive_insight_message(
         total_tasks=len(tasks),
         completed=len(verified_tasks),
@@ -130,6 +193,7 @@ def compute_weekly_report(db: Session, child_id: UUID) -> dict:
             }
             for i in insights
         ],
+        **progress,
     }
 
 

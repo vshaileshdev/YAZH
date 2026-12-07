@@ -3,96 +3,250 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YAZH Family, Play, Earn, Win Screen Time</title>
+  <title>YAZH — Creative 3D Screen Habits</title>
   <link rel="icon" type="image/svg+xml" href="/static/assets/yazh_logo.svg" />
   <meta name="description" content="Children earn screen time with reading, mood check-ins, and chores while parents steer every limit from Android or web." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@800&family=Manrope:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/website.css" />
-  <style>
-    /* Hallmark · shape: bento · genre: playful · theme: Squeeze-Cream · v2.0.0 */
-    html, body { overflow-x: clip; }
-    :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-    .btn:active, .seg-tab:active { transform: translateY(1px); }
-    .btn:disabled, .seg-tab:disabled { opacity: 0.5; cursor: not-allowed; }
-  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,600&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/tokens.css?v=3d3" />
+  <link rel="stylesheet" href="/static/base.css?v=3d3" />
+  <link rel="stylesheet" href="/static/website.css?v=3d3" />
 </head>
 <body>
+  <div id="navScrollBar" class="nav-scroll-bar" aria-hidden="true"></div>
+
   <div class="nav-wrap">
     <nav class="pill-nav" aria-label="Primary navigation">
-      <a class="wordmark" href="/">
-        <img src="/static/assets/yazh_logo.svg" width="32" height="32" alt="YAZH Family logo" style="border-radius:9px;" />
-        YAZH Family
+      <a class="yazh-mark" href="/" aria-label="YAZH home">
+        <img src="/static/assets/yazh_logo.svg" width="32" height="32" alt="YAZH mark" style="border-radius:9px;" />
+        <span class="yazh-mark-text">
+          <span class="yazh-mark-main">YAZH</span>
+        </span>
       </a>
       <div class="nav-links">
-        <a href="/parent">Parent URL</a>
-        <a href="/child">Child URL</a>
-        <a href="#features">Highlights</a>
-        <a href="#downloads">Android APKs</a>
+        <a href="#product-reel">Product Reel</a>
+        <a href="#workbench">Interactive UI</a>
+        <a href="#features">3D Features</a>
+        <a href="/console">Live Console</a>
       </div>
-      <a class="btn btn--primary btn--nav" href="/parent">Parent Portal</a>
+      <div class="nav-actions">
+        <a class="btn btn--figma btn--nav" href="/parent">Parent Portal</a>
+        <a class="btn btn--primary btn--nav" href="/child">Child App</a>
+      </div>
     </nav>
+    <div class="mobile-subnav" aria-label="Quick sections">
+      <a href="#product-reel">Reel</a>
+      <a href="#workbench">Preview</a>
+      <a href="#features">3D Cards</a>
+      <a href="/console">Console</a>
+    </div>
   </div>
 
   <main>
-    <!-- Hero: Play / Earn / Win Bento Collage -->
-    <section class="hero">
-      <div class="container hero-grid">
-        <div>
-          <span class="hero-tag">Healthy screen habits for ages 6 to 14</span>
-          <h1>Play to build knowledge, habits, and balance.</h1>
-          <p class="lead">Kids finish missions and mood check-ins while parents steer every rule.</p>
-          <div class="actions">
-            <a class="btn btn--primary" href="/parent">Open Parent App</a>
-            <a class="btn" href="/child">Open Child App</a>
-            <a class="btn" href="#downloads">Android APKs</a>
+    <!-- Figma Creative 3D Hero with Orbiting Interactive Spatial Cards -->
+    <section class="studio-hero" id="heroStage">
+      <div class="container hero-stage">
+        <div class="hero-3d-arena">
+          <div class="hero-orbit-layer">
+            <button type="button" class="hero-orbit-chip orbit-tl" onclick="orbitJumpTo(10.51, 'tab-child')">
+              <span class="orbit-icon">+5</span>
+              <span>
+                <span class="orbit-label">Mood Check-In</span><br />
+                <span class="orbit-val">Daily Mindfulness Bonus</span>
+              </span>
+            </button>
+
+            <button type="button" class="hero-orbit-chip orbit-tr" onclick="orbitJumpTo(24.73, 'tab-parent')">
+              <span class="orbit-icon orbit-icon--mint">PQ</span>
+              <span>
+                <span class="orbit-label">Privacy Guard</span><br />
+                <span class="orbit-val">Post-Quantum Protected</span>
+              </span>
+            </button>
+
+            <button type="button" class="hero-orbit-chip orbit-bl" onclick="orbitJumpTo(10.51, 'tab-child', '#workbench')">
+              <span class="orbit-icon orbit-icon--sky">82%</span>
+              <span>
+                <span class="orbit-label">Goal Gauge</span><br />
+                <span class="orbit-val">Task-Earned Minutes</span>
+              </span>
+            </button>
+
+            <button type="button" class="hero-orbit-chip orbit-br" onclick="orbitJumpTo(17.2, 'tab-podium')">
+              <span class="orbit-icon orbit-icon--lav">AI</span>
+              <span>
+                <span class="orbit-label">Voice Buddy</span><br />
+                <span class="orbit-val">Bidirectional Coaching</span>
+              </span>
+            </button>
+          </div>
+
+          <div class="hero-backdrop-type" aria-hidden="true">
+            <div class="hero-giant-line">HELLO</div>
+            <div class="hero-giant-line">THERE</div>
+          </div>
+
+          <div class="hero-mascot-wrap">
+            <img
+              id="heroMascot3d"
+              class="hero-mascot-3d"
+              src="/static/assets/figma/mascot_3d.png"
+              width="708"
+              height="753"
+              alt="YAZH 3D Buddy Mascot"
+            />
+            <img
+              class="hero-floor-shadow"
+              src="/static/assets/figma/floor_shadow.svg"
+              width="701"
+              height="55"
+              alt=""
+              aria-hidden="true"
+            />
           </div>
         </div>
 
-        <div class="bento-collage" aria-label="Kids mission showcase">
-          <div class="bento-tall">
-            <div>
-              <div class="bento-wordstack">PLAY<br />EARN<br />WIN</div>
-              <div class="bento-img-frame">
-                <img src="/static/assets/quiz_kid.jpg" width="800" height="800" alt="3D illustrated child thinking over an educational quiz card" />
+        <h1 class="hero-subhead">WELCOME TO YAZH</h1>
+        <p class="hero-caption">
+          Turn daily screen-time battles into joyful streaks, mood check-ins, and Post-Quantum protected family guardrails.
+        </p>
+
+        <div class="hero-cta-row">
+          <a class="btn btn--figma" href="/parent">Parent Portal</a>
+          <a class="btn btn--primary" href="/child">Child App</a>
+          <button type="button" class="btn" onclick="launchHeroReel()">&#9654; Watch Product Reel</button>
+          <a class="btn" href="/console">Live Console</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive 3D Story Reel Stage -->
+    <section id="product-reel" class="section section--blush">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Interactive Product Reel &middot; Audio Included</span>
+          <h2>Explore every moment inside the story.</h2>
+          <p class="lead">Tap play with sound, scrub the timeline, or click any story chapter to jump straight to that moment and sync the live preview below.</p>
+        </div>
+
+        <div class="reel-stage-grid" data-tilt-3d>
+          <div class="reel-phone-column">
+            <div class="reel-phone-shell" id="reelPhoneShell">
+              <div class="reel-video-box">
+                <span class="reel-aspect-badge">YAZH REEL &middot; AUDIO</span>
+                <button type="button" id="reelMuteTopBtn" class="reel-audio-badge" onclick="toggleReelMute()">SOUND ON</button>
+
+                <video
+                  id="yazhPromoVideo"
+                  class="reel-video-el"
+                  src="/static/assets/yazh_promo_9x16.mp4"
+                  playsinline
+                  preload="metadata"
+                  onclick="toggleReelPlay()"
+                ></video>
+
+                <button type="button" id="reelPlayOverlay" class="reel-play-overlay" onclick="startReelWithAudio()" aria-label="Play YAZH promo video with sound">
+                  <span class="reel-play-circle">&#9654;</span>
+                  <span style="font-weight:800;font-size:0.85rem;letter-spacing:0.04em;text-transform:uppercase;">Play With Audio</span>
+                </button>
+
+                <div class="reel-controls-bar">
+                  <input id="reelScrubber" class="reel-scrubber" type="range" min="0" max="32.67" step="0.05" value="0" aria-label="Seek video timeline" oninput="seekReelTo(this.value)" />
+                  <div class="reel-ctrl-row">
+                    <div style="display:flex;gap:4px;align-items:center;">
+                      <button type="button" id="reelPlayBtn" class="reel-mini-btn" onclick="toggleReelPlay()">PLAY</button>
+                      <button type="button" id="reelMuteBtn" class="reel-mini-btn" onclick="toggleReelMute()">AUDIO</button>
+                    </div>
+                    <span id="reelTimecode" class="num">0:00 / 0:32</span>
+                    <div style="display:flex;gap:4px;align-items:center;">
+                      <button type="button" id="reelSpeedBtn" class="reel-mini-btn" onclick="cycleReelSpeed()">1x</button>
+                      <button type="button" class="reel-mini-btn" onclick="fullscreenReel()">FULL</button>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
-            <div class="bento-pill-dark">
-              <span class="bento-pill-dot" aria-hidden="true"></span>
-              Fun learning missions
+
+            <div id="reelCaptionTicker" class="reel-caption-ticker" aria-live="polite">
+              Every night starts the same way—ready to see how YAZH replaces screen battles?
             </div>
           </div>
 
-          <div class="bento-mini bento-mini--lavender">
-            <div class="bento-mini-title">Mood Check-In &amp; AI Coach</div>
-            <img src="/static/assets/buddy_mascot.jpg" width="800" height="800" alt="Friendly 3D clay mascot encouraging mindful check-ins" />
-          </div>
+          <div class="reel-chapters-col">
+            <div class="chapter-grid" role="list" aria-label="Interactive reel story chapters">
+              <button type="button" class="chapter-card active" data-cue="0" data-end="6.7" data-tab="tab-child" data-console-tab="control" data-caption="Every night starts the same way: endless screen battles before bedtime." onclick="jumpReelChapter(0, this)">
+                <span class="chapter-time"><span>0:00 — Story Hook</span><span>Chapter 01</span></span>
+                <span class="chapter-title">The Nightly Screen Battle</span>
+                <span class="chapter-desc">Why sudden timer cutoffs spark negotiation and how habits fix it.</span>
+              </button>
 
-          <div class="bento-mini bento-mini--peach">
-            <div class="bento-mini-title">Perfect Scorer Rewards</div>
-            <img src="/static/assets/trophy_kid.jpg" width="800" height="800" alt="Happy child celebrating a quiz win holding a golden trophy" />
+              <button type="button" class="chapter-card" data-cue="6.7" data-end="10.5" data-tab="tab-child" data-console-tab="tasks" data-caption="Meet YAZH: kids earn screen minutes through missions and curiosity." onclick="jumpReelChapter(6.7, this)">
+                <span class="chapter-time"><span>0:06 — Family OS</span><span>Chapter 02</span></span>
+                <span class="chapter-title">Earn Minutes Through Missions</span>
+                <span class="chapter-desc">Reading quizzes and daily goals unlock balanced screen time.</span>
+              </button>
+
+              <button type="button" class="chapter-card" data-cue="10.51" data-end="17.2" data-tab="tab-child" data-console-tab="wellbeing" data-caption="Six-tap Mood Check-Ins award +5 bonus mindfulness points and track streaks." onclick="jumpReelChapter(10.51, this)">
+                <span class="chapter-time"><span>0:10 — Mood &amp; Streaks</span><span>Chapter 03</span></span>
+                <span class="chapter-title">Mood Check-In &amp; Radial Goal</span>
+                <span class="chapter-desc">Daily emotion check-ins paired with S-to-S streak circles.</span>
+              </button>
+
+              <button type="button" class="chapter-card" data-cue="17.2" data-end="21.89" data-tab="tab-podium" data-console-tab="wellbeing" data-caption="Friendly family podium rankings and bidirectional ElevenLabs AI Buddy guidance." onclick="jumpReelChapter(17.2, this)">
+                <span class="chapter-time"><span>0:17 — Podium &amp; Voice</span><span>Chapter 04</span></span>
+                <span class="chapter-title">Family Podium &amp; Voice Buddy</span>
+                <span class="chapter-desc">Siblings race on points while AI Buddy gives kid-safe hints.</span>
+              </button>
+
+              <button type="button" class="chapter-card" data-cue="21.89" data-end="24.72" data-tab="tab-parent" data-console-tab="control" data-caption="Parents steer instant remote locks, bedtime rules, and live safety alerts." onclick="jumpReelChapter(21.89, this)">
+                <span class="chapter-time"><span>0:21 — Parent Control</span><span>Chapter 05</span></span>
+                <span class="chapter-title">Instant Remote Lock &amp; Alerts</span>
+                <span class="chapter-desc">Live SSE guardrails pause restricted apps in seconds.</span>
+              </button>
+
+              <button type="button" class="chapter-card" data-cue="24.73" data-end="32.7" data-tab="tab-parent" data-console-tab="reports" data-caption="Protected with Post-Quantum Encryption for tamper-resistant screen safety." onclick="jumpReelChapter(24.73, this)">
+                <span class="chapter-time"><span>0:24 — Security</span><span>Chapter 06</span></span>
+                <span class="chapter-title">Post-Quantum Family Privacy</span>
+                <span class="chapter-desc">Encrypted chore proofs, clock-tamper defense, and parental consents.</span>
+              </button>
+            </div>
+
+            <div class="reel-live-action-bar">
+              <div>
+                <div style="font-weight:800;color:var(--color-accent);font-size:var(--text-sm);">Test This Flow Live</div>
+                <div id="reelActionHint" style="font-size:var(--text-xs);color:var(--color-ink-2);font-weight:600;">
+                  Synced to Chapter 01 — open Parent Portal, Child App, or Console to test live.
+                </div>
+              </div>
+              <div class="actions">
+                <a id="reelConsoleLink" class="btn btn--primary btn--nav" href="/console?cue=control">Open in Console</a>
+                <a class="btn btn--nav" href="/parent">Parent Portal</a>
+                <a class="btn btn--nav" href="/child">Child App</a>
+              </div>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Interactive Workbench Switcher -->
-    <section id="workbench" class="section section--tint">
+    <!-- Interactive Workbench Switcher (Auto-syncs with Reel + Live Simulators) -->
+    <section id="workbench" class="section">
       <div class="container">
         <div class="section-head">
-          <h2>Built first in the browser, duplicated on Android.</h2>
-          <p class="lead">Explore how child missions, family leaderboards, mood check-ins, and parent guardrails connect to one live server.</p>
+          <span class="section-kicker">Synced Product Preview</span>
+          <h2>Built first in the browser, mirrored on Android.</h2>
+          <p class="lead">Select a view, drag the goal simulator slider, or tap a chapter in the reel above to inspect every live state.</p>
         </div>
 
         <div data-switch>
           <div class="seg" role="tablist" aria-label="Product views">
-            <button class="seg-tab" role="tab" aria-selected="true" aria-controls="panel-child" id="tab-child">Child Bento View</button>
-            <button class="seg-tab" role="tab" aria-selected="false" aria-controls="panel-podium" id="tab-podium" tabindex="-1">Podium &amp; Rewards</button>
-            <button class="seg-tab" role="tab" aria-selected="false" aria-controls="panel-parent" id="tab-parent" tabindex="-1">Parent Guardrails</button>
+            <button class="seg-tab" role="tab" aria-selected="true" aria-controls="panel-child" id="tab-child" onclick="syncTabToVideo(10.51)">Child Bento View</button>
+            <button class="seg-tab" role="tab" aria-selected="false" aria-controls="panel-podium" id="tab-podium" tabindex="-1" onclick="syncTabToVideo(17.2)">Podium &amp; Rewards</button>
+            <button class="seg-tab" role="tab" aria-selected="false" aria-controls="panel-parent" id="tab-parent" tabindex="-1" onclick="syncTabToVideo(21.89)">Parent Guardrails</button>
           </div>
 
-          <section class="panel-stage" role="tabpanel" id="panel-child" aria-labelledby="tab-child">
+          <section class="panel-stage" role="tabpanel" id="panel-child" aria-labelledby="tab-child" data-tilt-3d>
             <div class="panel-copy">
               <h3>Daily rhythm with mood, streaks, and clear progress.</h3>
               <p>Kids check in with how they feel for bonus mindfulness points, follow the S to S week strip, and watch their daily goal meter fill.</p>
@@ -121,18 +275,22 @@
               </div>
               <div class="gauge-card">
                 <div>
-                  <div class="gauge-value num">82%</div>
-                  <div style="font-size: var(--text-sm); font-weight: 700;">Daily Goal Meter</div>
+                  <div id="demoGoalPct" class="gauge-value num">82%</div>
+                  <div id="demoGoalMins" style="font-size: var(--text-sm); font-weight: 700;">37 min unlocked</div>
                 </div>
                 <svg class="gauge-svg" viewBox="0 0 140 82" aria-hidden="true">
                   <path d="M 16 70 A 54 54 0 0 1 124 70" fill="none" stroke="var(--color-paper-3)" stroke-width="14" stroke-linecap="round" />
-                  <path d="M 16 70 A 54 54 0 0 1 108 32" fill="none" stroke="var(--color-accent)" stroke-width="14" stroke-linecap="round" />
+                  <path id="demoGoalArc" d="M 16 70 A 54 54 0 0 1 124 70" fill="none" stroke="var(--color-accent)" stroke-width="14" stroke-linecap="round" stroke-dasharray="170" stroke-dashoffset="31" style="transition: stroke-dashoffset 200ms ease-out;" />
                 </svg>
+              </div>
+              <div class="interactive-sim-row">
+                <label for="demoGoalRange" style="font-size:var(--text-xs);font-weight:800;color:var(--color-accent);white-space:nowrap;">SIMULATE GOAL</label>
+                <input id="demoGoalRange" class="sim-range" type="range" min="10" max="100" value="82" oninput="updateDemoGauge(this.value)" />
               </div>
             </div>
           </section>
 
-          <section class="panel-stage" role="tabpanel" id="panel-podium" aria-labelledby="tab-podium" hidden>
+          <section class="panel-stage" role="tabpanel" id="panel-podium" aria-labelledby="tab-podium" hidden data-tilt-3d>
             <div class="panel-copy">
               <h3>Friendly family podium and celebration moments.</h3>
               <p>Siblings compare weekly streaks and earned points on a playful 1, 2, 3 podium and celebrate quiz mastery with confetti and trophy cards.</p>
@@ -160,14 +318,14 @@
               <div class="celebrate-mini">
                 <img src="/static/assets/trophy_kid.jpg" width="800" height="800" alt="Trophy celebration mascot" />
                 <div>
-                  <div style="font-weight: 700;">Perfect Scorer</div>
+                  <div style="font-weight: 800;">Perfect Scorer</div>
                   <div style="font-size: var(--text-sm); color: var(--color-muted);">+20 coins added to your family wallet</div>
                 </div>
               </div>
             </div>
           </section>
 
-          <section class="panel-stage" role="tabpanel" id="panel-parent" aria-labelledby="tab-parent" hidden>
+          <section class="panel-stage" role="tabpanel" id="panel-parent" aria-labelledby="tab-parent" hidden data-tilt-3d>
             <div class="panel-copy">
               <h3>Instant remote locks, encrypted photos, and safety screening.</h3>
               <p>Parents manage bedtime rules, approve AI-proposed study plans, inspect encrypted bedroom cleanup photos, and view flagged mood or coach prompts.</p>
@@ -180,7 +338,8 @@
             <div class="phone-preview">
               <div class="bento-feature bento-feature--mint">
                 <h3>Remote Device Lock</h3>
-                <p>Pauses restricted Android apps within seconds from parent phone or console.</p>
+                <p id="demoLockText">Status: Guarded &mdash; kids unlock YouTube &amp; games by finishing missions.</p>
+                <button type="button" id="demoLockBtn" class="btn btn--primary" style="margin-top:6px;min-height:38px;" onclick="toggleDemoLock()">Simulate Remote Lock</button>
               </div>
               <div class="bento-feature bento-feature--yellow">
                 <h3>Wellbeing &amp; Mood Digest</h3>
@@ -192,35 +351,99 @@
       </div>
     </section>
 
-    <!-- 4 Pastel Feature Highlights -->
-    <section id="features" class="section">
+    <!-- 3D Flip Feature Highlights -->
+    <section id="features" class="section section--blush">
       <div class="container">
         <div class="section-head">
+          <span class="section-kicker">Interactive 3D Cards &middot; Tap Any Card to Flip</span>
           <h2>Four features kids enjoy and parents trust.</h2>
         </div>
         <div class="bento-grid-4">
-          <article class="bento-feature bento-feature--sky">
-            <h3>Daily Mood Log</h3>
-            <p>One tap records feelings and awards +5 bonus mindfulness points once per day.</p>
+          <article class="flip-card-3d" data-tilt-3d onclick="this.classList.toggle('flipped')" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.classList.toggle('flipped');}">
+            <div class="flip-card-inner">
+              <div class="flip-card-face bento-feature--sky">
+                <div>
+                  <h3>Daily Mood Log</h3>
+                  <p>One tap records feelings and awards +5 bonus mindfulness points once per day.</p>
+                </div>
+                <span class="flip-hint">Tap to inspect 3D spec &#8635;</span>
+              </div>
+              <div class="flip-card-face flip-card-face--back">
+                <div>
+                  <span style="font-size:0.72rem;font-weight:800;color:#FDE1DF;">CHILD CHECK-IN FLOW</span>
+                  <h3 style="color:#FFFFFF;margin-top:4px;">+5 Points Everyday</h3>
+                  <p style="margin-top:6px;">Syncs to Parent Mood Digest and flags tired or stressed days automatically.</p>
+                </div>
+                <button type="button" class="btn btn--nav" onclick="event.stopPropagation();orbitJumpTo(10.51,'tab-child','#product-reel')">Watch in Reel &#9654;</button>
+              </div>
+            </div>
           </article>
-          <article class="bento-feature bento-feature--yellow">
-            <h3>Family Podium</h3>
-            <p>Weekly points and streak leaderboard encourages healthy habits together.</p>
+
+          <article class="flip-card-3d" data-tilt-3d onclick="this.classList.toggle('flipped')" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.classList.toggle('flipped');}">
+            <div class="flip-card-inner">
+              <div class="flip-card-face bento-feature--yellow">
+                <div>
+                  <h3>Family Podium</h3>
+                  <p>Weekly points and streak leaderboard encourages healthy habits together.</p>
+                </div>
+                <span class="flip-hint">Tap to inspect 3D spec &#8635;</span>
+              </div>
+              <div class="flip-card-face flip-card-face--back">
+                <div>
+                  <span style="font-size:0.72rem;font-weight:800;color:#FFF1C9;">LIVE RANKINGS</span>
+                  <h3 style="color:#FFFFFF;margin-top:4px;">Sibling 1 &middot; 2 &middot; 3</h3>
+                  <p style="margin-top:6px;">Celebrates weekly mission streaks without toxic screen scrolling.</p>
+                </div>
+                <button type="button" class="btn btn--nav" onclick="event.stopPropagation();orbitJumpTo(17.2,'tab-podium','#product-reel')">Watch in Reel &#9654;</button>
+              </div>
+            </div>
           </article>
-          <article class="bento-feature bento-feature--mint">
-            <h3>Visual Streak Goal</h3>
-            <p>Radial daily meter and week circles show how close a child is to target.</p>
+
+          <article class="flip-card-3d" data-tilt-3d onclick="this.classList.toggle('flipped')" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.classList.toggle('flipped');}">
+            <div class="flip-card-inner">
+              <div class="flip-card-face bento-feature--mint">
+                <div>
+                  <h3>Visual Streak Goal</h3>
+                  <p>Radial daily meter and week circles show how close a child is to target.</p>
+                </div>
+                <span class="flip-hint">Tap to inspect 3D spec &#8635;</span>
+              </div>
+              <div class="flip-card-face flip-card-face--back">
+                <div>
+                  <span style="font-size:0.72rem;font-weight:800;color:#DFF7E8;">TAMPER RESISTANT</span>
+                  <h3 style="color:#FFFFFF;margin-top:4px;">Monotonic Grants</h3>
+                  <p style="margin-top:6px;">Server-signed timers resist clock tampering and sync instantly via SSE.</p>
+                </div>
+                <button type="button" class="btn btn--nav" onclick="event.stopPropagation();orbitJumpTo(21.89,'tab-parent','#product-reel')">Watch in Reel &#9654;</button>
+              </div>
+            </div>
           </article>
-          <article class="bento-feature bento-feature--lavender">
-            <h3>AI Study Coach</h3>
-            <p>Ask a question bar gives kid-safe hints while filtering unsafe prompts.</p>
+
+          <article class="flip-card-3d" data-tilt-3d onclick="this.classList.toggle('flipped')" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.classList.toggle('flipped');}">
+            <div class="flip-card-inner">
+              <div class="flip-card-face bento-feature--lavender">
+                <div>
+                  <h3>AI Study Coach</h3>
+                  <p>Ask a question bar gives kid-safe hints while filtering unsafe prompts.</p>
+                </div>
+                <span class="flip-hint">Tap to inspect 3D spec &#8635;</span>
+              </div>
+              <div class="flip-card-face flip-card-face--back">
+                <div>
+                  <span style="font-size:0.72rem;font-weight:800;color:#F2E7FE;">VOICE + TEXT BUDDY</span>
+                  <h3 style="color:#FFFFFF;margin-top:4px;">Safety Screened</h3>
+                  <p style="margin-top:6px;">Powered by bidirectional AI Voice &amp; Post-Quantum protected transcripts.</p>
+                </div>
+                <button type="button" class="btn btn--nav" onclick="event.stopPropagation();orbitJumpTo(24.73,'tab-parent','#product-reel')">Watch in Reel &#9654;</button>
+              </div>
+            </div>
           </article>
         </div>
       </div>
     </section>
 
     <!-- Before & After Comparison -->
-    <section id="comparison" class="section section--tint">
+    <section id="comparison" class="section">
       <div class="container">
         <div class="section-head">
           <h2>What changes at home.</h2>
@@ -248,14 +471,15 @@
     <!-- Downloads Close Band -->
     <section id="downloads" class="section">
       <div class="container">
-        <div class="close-band">
+        <div class="close-band" data-tilt-3d>
           <div>
-            <h2>Try the live console or install both Android apps.</h2>
+            <h2>Open the portals or install both Android apps.</h2>
             <p class="lead">Everything shares the same FastAPI server across web and mobile. Web portals work out of the box; Android Device Owner lock and ElevenLabs live ConvAI require optional device provisioning or API credentials.</p>
           </div>
           <div class="actions">
-            <a class="btn btn--primary" href="/parent">Parent Web URL</a>
-            <a class="btn" href="/child">Child Web URL</a>
+            <a class="btn btn--figma" href="/parent">Parent Portal</a>
+            <a class="btn btn--primary" href="/child">Child App</a>
+            <a class="btn" href="/console">Live Console</a>
             <a class="btn" href="/downloads/parent-app.apk">Parent APK</a>
             <a class="btn" href="/downloads/child-app.apk">Child APK</a>
           </div>
@@ -267,11 +491,15 @@
   <footer class="site-footer">
     <div class="container footer-grid">
       <div>
-        <a class="wordmark" href="/">YAZH Family</a>
+        <a class="yazh-mark" href="/">
+          <span class="yazh-mark-text">
+            <span class="yazh-mark-main">YAZH</span>
+          </span>
+        </a>
         <p style="margin-top: var(--space-xs); font-size: var(--text-sm); color: var(--color-muted);">Task-gated screen habits and family safety platform.</p>
       </div>
       <div class="footer-col">
-        <h3>Web URLs</h3>
+        <h3>Web Portals</h3>
         <ul>
           <li><a href="/parent">Parent Portal (/parent)</a></li>
           <li><a href="/child">Child App (/child)</a></li>
@@ -287,16 +515,58 @@
         </ul>
       </div>
       <div class="footer-col">
-        <h3>Modules</h3>
+        <h3>Highlights</h3>
         <ul>
+          <li><a href="#product-reel">Interactive Product Reel</a></li>
           <li><a href="#workbench">Mood &amp; Coach</a></li>
-          <li><a href="#features">Leaderboard</a></li>
+          <li><a href="#features">3D Feature Cards</a></li>
         </ul>
       </div>
     </div>
   </footer>
 
   <script>
+    // Scroll Progress Indicator
+    const scrollBar = document.getElementById('navScrollBar');
+    window.addEventListener('scroll', () => {
+      if (!scrollBar) return;
+      const docH = document.documentElement.scrollHeight - window.innerHeight;
+      const pct = docH > 0 ? Math.min(100, Math.max(0, (window.scrollY / docH) * 100)) : 0;
+      scrollBar.style.setProperty('--scroll-pct', pct.toFixed(1) + '%');
+    }, { passive: true });
+
+    // 3D Hero Parallax + Generic Card 3D Tilt
+    const heroStage = document.getElementById('heroStage');
+    const heroMascot = document.getElementById('heroMascot3d');
+    if (heroStage && heroMascot) {
+      heroStage.addEventListener('mousemove', (e) => {
+        const rect = heroStage.getBoundingClientRect();
+        const nx = (e.clientX - rect.left) / rect.width - 0.5;
+        const ny = (e.clientY - rect.top) / rect.height - 0.5;
+        heroMascot.style.setProperty('--tilt-x', (nx * 16).toFixed(2) + 'deg');
+        heroMascot.style.setProperty('--tilt-y', (-ny * 12).toFixed(2) + 'deg');
+      });
+      heroStage.addEventListener('mouseleave', () => {
+        heroMascot.style.setProperty('--tilt-x', '0deg');
+        heroMascot.style.setProperty('--tilt-y', '0deg');
+      });
+    }
+
+    document.querySelectorAll('[data-tilt-3d]').forEach((card) => {
+      card.addEventListener('mousemove', (e) => {
+        const rect = card.getBoundingClientRect();
+        const nx = (e.clientX - rect.left) / rect.width - 0.5;
+        const ny = (e.clientY - rect.top) / rect.height - 0.5;
+        card.style.setProperty('--ry', (nx * 5).toFixed(2) + 'deg');
+        card.style.setProperty('--rx', (-ny * 4).toFixed(2) + 'deg');
+      });
+      card.addEventListener('mouseleave', () => {
+        card.style.setProperty('--rx', '0deg');
+        card.style.setProperty('--ry', '0deg');
+      });
+    });
+
+    // Workbench Tabs & Simulators
     const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
     tabs.forEach((tab, index) => {
       tab.addEventListener('click', () => activateTab(tab));
@@ -307,6 +577,7 @@
     });
 
     function activateTab(selected, focus = false) {
+      if (!selected) return;
       tabs.forEach((t) => {
         const active = t === selected;
         t.setAttribute('aria-selected', String(active));
@@ -315,6 +586,27 @@
         if (panel) panel.hidden = !active;
       });
       if (focus) selected.focus();
+    }
+
+    function updateDemoGauge(pct) {
+      const val = Math.max(0, Math.min(100, Number(pct || 0)));
+      const label = document.getElementById('demoGoalPct');
+      const mins = document.getElementById('demoGoalMins');
+      const arc = document.getElementById('demoGoalArc');
+      if (label) label.textContent = `${val}%`;
+      if (mins) mins.textContent = val >= 100 ? '45 min max unlocked!' : `${Math.round(val * 0.45)} min unlocked`;
+      if (arc) arc.setAttribute('stroke-dashoffset', String(Math.round(170 * (1 - val / 100))));
+    }
+
+    let demoLocked = false;
+    function toggleDemoLock() {
+      demoLocked = !demoLocked;
+      const txt = document.getElementById('demoLockText');
+      const btn = document.getElementById('demoLockBtn');
+      if (txt) txt.textContent = demoLocked
+        ? 'Status: LOCKED NOW — restricted apps paused immediately via SSE.'
+        : 'Status: Guarded — kids unlock YouTube & games by finishing missions.';
+      if (btn) btn.textContent = demoLocked ? 'Unlock Device Simulation' : 'Simulate Remote Lock';
     }
 
     document.querySelectorAll('#demoWeekStrip .week-day').forEach((btn) => {
@@ -326,13 +618,173 @@
         if (info) info.textContent = btn.getAttribute('data-info') || '';
         document.querySelectorAll('#demoWeekStrip .week-dot').forEach(d => d.style.outline = 'none');
         const dot = btn.querySelector('.week-dot');
-        if (dot) dot.style.outline = '2px solid var(--color-ink)';
+        if (dot) dot.style.outline = '2px solid var(--color-accent)';
       });
     });
 
     function pickDemoMood(el) {
       document.querySelectorAll('.mood-pills .mood-pill').forEach(m => m.classList.remove('active'));
       el.classList.add('active');
+    }
+
+    // Interactive Video Sync Engine
+    const video = document.getElementById('yazhPromoVideo');
+    const playOverlay = document.getElementById('reelPlayOverlay');
+    const playBtn = document.getElementById('reelPlayBtn');
+    const muteBtn = document.getElementById('reelMuteBtn');
+    const muteTopBtn = document.getElementById('reelMuteTopBtn');
+    const scrubber = document.getElementById('reelScrubber');
+    const timecode = document.getElementById('reelTimecode');
+    const speedBtn = document.getElementById('reelSpeedBtn');
+    const ticker = document.getElementById('reelCaptionTicker');
+    const actionHint = document.getElementById('reelActionHint');
+    const consoleLink = document.getElementById('reelConsoleLink');
+    const chapterCards = Array.from(document.querySelectorAll('.chapter-card'));
+    const speeds = [1, 1.25, 1.5];
+    let speedIndex = 0;
+
+    function fmtSec(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    }
+
+    function updateAudioUi() {
+      const muted = video ? video.muted : false;
+      if (muteBtn) muteBtn.textContent = muted ? 'MUTED' : 'AUDIO';
+      if (muteTopBtn) muteTopBtn.textContent = muted ? 'MUTED' : 'SOUND ON';
+    }
+
+    function updatePlayUi() {
+      const playing = video && !video.paused && !video.ended;
+      if (playOverlay) playOverlay.classList.toggle('hidden-overlay', playing);
+      if (playBtn) playBtn.textContent = playing ? 'PAUSE' : 'PLAY';
+    }
+
+    function startReelWithAudio() {
+      if (!video) return;
+      video.muted = false;
+      video.volume = 1.0;
+      video.play().catch(() => {});
+      updateAudioUi();
+      updatePlayUi();
+    }
+
+    function launchHeroReel() {
+      document.getElementById('product-reel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => startReelWithAudio(), 250);
+    }
+
+    function orbitJumpTo(sec, tabId, scrollSelector = '#product-reel') {
+      document.querySelector(scrollSelector)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (tabId) activateTab(document.getElementById(tabId));
+      const matchingCard = chapterCards.find(c => Math.abs(Number(c.getAttribute('data-cue')) - sec) < 0.25);
+      if (video) {
+        video.currentTime = sec;
+        video.muted = false;
+        video.play().catch(() => {});
+        if (matchingCard) applyChapterSelection(matchingCard, true);
+        updateAudioUi();
+        updatePlayUi();
+      }
+    }
+
+    function toggleReelPlay() {
+      if (!video) return;
+      if (video.paused || video.ended) {
+        video.muted = false;
+        video.play().catch(() => {});
+      } else {
+        video.pause();
+      }
+      updateAudioUi();
+      updatePlayUi();
+    }
+
+    function toggleReelMute() {
+      if (!video) return;
+      video.muted = !video.muted;
+      if (!video.muted && video.paused) video.play().catch(() => {});
+      updateAudioUi();
+      updatePlayUi();
+    }
+
+    function seekReelTo(val) {
+      if (!video) return;
+      video.currentTime = Number(val);
+      syncChapterToTime(video.currentTime, false);
+    }
+
+    function cycleReelSpeed() {
+      if (!video) return;
+      speedIndex = (speedIndex + 1) % speeds.length;
+      video.playbackRate = speeds[speedIndex];
+      if (speedBtn) speedBtn.textContent = speeds[speedIndex] + 'x';
+    }
+
+    function fullscreenReel() {
+      if (!video) return;
+      if (video.requestFullscreen) video.requestFullscreen();
+    }
+
+    function applyChapterSelection(card, switchWorkbench = true) {
+      if (!card) return;
+      chapterCards.forEach(c => c.classList.toggle('active', c === card));
+      const caption = card.getAttribute('data-caption');
+      if (ticker && caption) ticker.textContent = caption;
+      const consoleTab = card.getAttribute('data-console-tab') || 'control';
+      const title = card.querySelector('.chapter-title')?.textContent || 'Feature';
+      if (actionHint) actionHint.textContent = `Active in reel: ${title} — open Parent Portal, Child App, or Console.`;
+      if (consoleLink) consoleLink.href = `/console?cue=${encodeURIComponent(consoleTab)}`;
+      if (switchWorkbench) {
+        const tabId = card.getAttribute('data-tab');
+        if (tabId) activateTab(document.getElementById(tabId));
+      }
+    }
+
+    function jumpReelChapter(sec, card) {
+      if (!video) return;
+      video.currentTime = sec;
+      video.muted = false;
+      video.play().catch(() => {});
+      applyChapterSelection(card, true);
+      updateAudioUi();
+      updatePlayUi();
+    }
+
+    function syncTabToVideo(sec) {
+      if (!video) return;
+      video.currentTime = sec;
+      if (!video.paused) {
+        syncChapterToTime(sec, false);
+      }
+    }
+
+    function syncChapterToTime(t, switchWorkbench = true) {
+      const match = chapterCards.find(c => {
+        const s = Number(c.getAttribute('data-cue'));
+        const e = Number(c.getAttribute('data-end'));
+        return t >= s && t < e;
+      }) || chapterCards[chapterCards.length - 1];
+      if (match && !match.classList.contains('active')) {
+        applyChapterSelection(match, switchWorkbench);
+      }
+    }
+
+    if (video) {
+      video.addEventListener('loadedmetadata', () => {
+        if (scrubber && Number.isFinite(video.duration)) scrubber.max = String(video.duration);
+        if (timecode) timecode.textContent = `${fmtSec(0)} / ${fmtSec(video.duration)}`;
+      });
+      video.addEventListener('timeupdate', () => {
+        if (scrubber) scrubber.value = String(video.currentTime);
+        if (timecode) timecode.textContent = `${fmtSec(video.currentTime)} / ${fmtSec(video.duration || 32.67)}`;
+        syncChapterToTime(video.currentTime, true);
+      });
+      video.addEventListener('play', updatePlayUi);
+      video.addEventListener('pause', updatePlayUi);
+      video.addEventListener('ended', updatePlayUi);
+      updateAudioUi();
+      updatePlayUi();
     }
   </script>
 </body>

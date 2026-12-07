@@ -1,3 +1,4 @@
+import base64
 import re
 import secrets
 from uuid import UUID
@@ -74,6 +75,60 @@ def create_voice_session(db: Session, child: Child) -> dict:
         "child_name": child.display_name,
         "language": child.language,
     }
+
+
+def get_voice_provider_status() -> dict:
+    """Return honest runtime voice & ElevenLabs configuration posture without leaking secrets."""
+    settings = get_settings()
+    api_ok = bool((settings.elevenlabs_api_key or "").strip())
+    agent_ok = bool(api_ok and (settings.elevenlabs_agent_id or "").strip())
+    webhook_ok = bool((settings.elevenlabs_webhook_secret or "").strip())
+    if agent_ok:
+        mode = "elevenlabs_convai"
+    elif api_ok:
+        mode = "elevenlabs_tts"
+    else:
+        mode = "local_browser_speech"
+    return {
+        "active_mode": mode,
+        "elevenlabs_api_configured": api_ok,
+        "elevenlabs_agent_configured": agent_ok,
+        "elevenlabs_tts_enabled": api_ok,
+        "webhook_secret_configured": webhook_ok,
+        "tts_model": settings.elevenlabs_tts_model,
+        "voice_id": settings.elevenlabs_voice_id,
+        "browser_speech_fallback": True,
+    }
+
+
+def synthesize_elevenlabs_tts(text: str) -> tuple[str | None, str | None, str]:
+    """Synthesize spoken MP3 audio via ElevenLabs TTS when configured; fallback cleanly to browser speech."""
+    settings = get_settings()
+    api_key = (settings.elevenlabs_api_key or "").strip()
+    clean_text = (text or "").strip()
+    if not api_key or not clean_text:
+        return None, None, "local_browser_speech"
+    voice_id = (settings.elevenlabs_voice_id or "EXAVITQu4vr4xnSDxMaL").strip()
+    url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
+    try:
+        resp = httpx.post(
+            url,
+            headers={
+                "xi-api-key": api_key,
+                "Accept": "audio/mpeg",
+                "Content-Type": "application/json",
+            },
+            json={
+                "text": clean_text[:600],
+                "model_id": settings.elevenlabs_tts_model or "eleven_flash_v2_5",
+            },
+            timeout=8.0,
+        )
+        if resp.status_code == 200 and resp.content:
+            return base64.b64encode(resp.content).decode("ascii"), "audio/mpeg", "elevenlabs_tts"
+    except Exception:
+        pass
+    return None, None, "local_browser_speech"
 
 
 def bind_voice_conversation_id(

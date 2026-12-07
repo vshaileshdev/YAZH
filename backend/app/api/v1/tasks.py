@@ -2,7 +2,7 @@ import re
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
@@ -16,6 +16,7 @@ from app.core.security import utc_now
 from app.db.session import get_db
 from app.models import PointLedger, QuizAttempt, QuizQuestion, Task, TaskSubmission, User
 from app.schemas.common import (
+    AiPlanGenerateRequest,
     OfflineBundleResponse,
     OfflineQuizQuestion,
     OfflineTaskBundleItem,
@@ -33,6 +34,7 @@ from app.schemas.common import (
 )
 from app.services.ai_planner import compute_offline_answer_hash, generate_daily_plan
 from app.services.ai_verifier import evaluate_task_submission_with_ai
+from app.services.llm_provider import get_ai_provider_status
 from app.services.policy import (
     append_points,
     get_or_create_reward_rule,
@@ -424,14 +426,29 @@ def get_points_ledger(
     return [PointLedgerItem.model_validate(e) for e in entries]
 
 
+@router.get("/ai-provider/status")
+def ai_provider_status(parent: User = Depends(require_parent)):
+    """Return configured AI provider posture (Emergent primary + fallback) without exposing credentials."""
+    return get_ai_provider_status()
+
+
 @router.post("/children/{child_id}/ai-plan/generate", response_model=list[TaskResponse])
 def generate_ai_daily_plan(
     child_id: UUID,
+    body: AiPlanGenerateRequest | None = Body(default=None),
     parent: User = Depends(require_parent),
     db: Session = Depends(get_db),
 ):
     child = verify_parent_child_access(db, parent, child_id, require_manage=True)
-    created = generate_daily_plan(db, child, actor_id=parent.id)
+    req = body or AiPlanGenerateRequest()
+    created = generate_daily_plan(
+        db,
+        child,
+        actor_id=parent.id,
+        learning_goal=req.learning_goal,
+        focus_subjects=req.focus_subjects,
+        difficulty_override=req.difficulty_override,
+    )
     db.commit()
     return [_to_task_response(db, t) for t in created]
 

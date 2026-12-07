@@ -1,16 +1,18 @@
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_parent
 from app.core.config import get_settings
 from app.core.mfa import build_otpauth_uri, generate_totp_secret, verify_totp_code
+from app.core.pqc import get_auth_pqc_posture
 from app.core.security import (
     create_access_token,
     generate_refresh_token,
     hash_password,
     hash_token,
+    password_needs_rehash,
     utc_now,
     verify_password,
 )
@@ -26,6 +28,7 @@ from app.schemas.common import (
     TokenPairResponse,
 )
 from app.services.policy import log_audit
+from app.services.voice import get_voice_provider_status
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -106,10 +109,19 @@ def login_parent(body: ParentLoginRequest, db: Session = Depends(get_db)):
                 detail="MFA code required or invalid",
             )
 
+    if password_needs_rehash(user.password_hash):
+        user.password_hash = hash_password(body.password)
+
     tokens = _issue_token_pair(db, role=user.role, user_id=user.id)
     log_audit(db, actor_id=user.id, action="parent_login", entity="users", entity_id=user.id)
     db.commit()
     return tokens
+
+
+@router.get("/pqc-status")
+def auth_pqc_status(request: Request):
+    """Expose honest runtime post-quantum transport & password-hashing posture."""
+    return get_auth_pqc_posture(request)
 
 
 @router.post("/mfa/setup", response_model=MfaSetupResponse)
@@ -218,3 +230,9 @@ def pair_child_device(body: DevicePairRequest, db: Session = Depends(get_db)):
     )
     db.commit()
     return tokens
+
+
+@router.get("/voice-status")
+def voice_provider_status():
+    """Return non-secret runtime ElevenLabs / Browser Speech availability."""
+    return get_voice_provider_status()

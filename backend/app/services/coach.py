@@ -2,25 +2,14 @@
 import ast
 import operator
 import re
-import time
-from collections import deque
-from uuid import UUID
 
-import httpx
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
 from app.core.security import utc_now
 from app.models import Child, MoodCheckIn, QuizAttempt, QuizQuestion, SafetyEvent, Task
+from app.services.llm_provider import call_llm_chat
 from app.services.policy import append_points, get_or_create_reward_rule, get_points_balance
-from app.services.safety import classify_text_safety
-
-# In-memory protections for limited LLM API keys
-_CALL_TIMESTAMPS: deque[float] = deque()
-_CACHE: dict[tuple[str, str], tuple[float, str]] = {}
-_QUOTA_COOLDOWN_UNTIL: float = 0.0
-_CACHE_TTL_SECS = 300.0
-_COOLDOWN_SECS = 120.0
+from app.services.safety import classify_text_safety, filter_ai_output
 
 _SAFE_OPS = {
     ast.Add: operator.add,
@@ -32,7 +21,7 @@ _SAFE_OPS = {
 
 
 def _try_safe_math(text: str) -> str | None:
-    """Safely evaluate basic arithmetic like '7 + 5' or '12 * 3' for homework help."""
+    """Safely evaluate basic arithmetic like '7 + 5' or '12 * 3' for homework practice."""
     cleaned = text.lower().replace("x", "*").replace("times", "*").replace("plus", "+").replace("minus", "-")
     m = re.search(r"(-?\d+(?:\.\d+)?)\s*([+\-*/])\s*(-?\d+(?:\.\d+)?)", cleaned)
     if not m:
@@ -53,126 +42,77 @@ def _try_safe_math(text: str) -> str | None:
     return None
 
 
-def _allow_live_llm_call(max_per_min: int) -> bool:
-    global _QUOTA_COOLDOWN_UNTIL
-    now = time.monotonic()
-    if now < _QUOTA_COOLDOWN_UNTIL:
+def _is_active_quiz_spoiler(user_text: str, active_question: QuizQuestion | None) -> bool:
+    """Detect when a child asks the coach to directly compute their active quiz question."""
+    if not active_question:
         return False
-    while _CALL_TIMESTAMPS and (now - _CALL_TIMESTAMPS[0]) > 60.0:
-        _CALL_TIMESTAMPS.popleft()
-    if len(_CALL_TIMESTAMPS) >= max(1, max_per_min):
-        return False
-    return True
+    q_nums = set(re.findall(r"\d+", active_question.prompt or ""))
+    u_nums = set(re.findall(r"\d+", user_text or ""))
+    return len(q_nums) >= 2 and q_nums.issubset(u_nums)
+
+
+def _explain_mistake_with_coach(
+    child_name: str,
+    question: QuizQuestion,
+    candidate: str,
+) -> str:
+    """Explain why a quiz guess missed and provide a scaffolded hint without revealing the answer or child PII."""
+    llm_hint = call_llm_chat(
+        [
+            {
+                "role": "system",
+                "content": (
+                    "You are Yazh Buddy coaching a student. "
+                    "Never reveal the correct answer. Explain gently why the student's guess is off "
+                    "and give one helpful next-step hint in 1-2 short sentences."
+                ),
+            },
+            {
+                "role": "user",
+                "content": (
+                    f"Question: '{question.prompt}'. Correct answer (SECRET - DO NOT SAY): '{question.correct_answer}'. "
+                    f"Student guessed: '{candidate}'. Helpful hint: '{question.hint}'."
+                ),
+            },
+        ],
+        max_tokens=140,
+        temperature=0.4,
+        use_cache=False,
+    )
+    fallback = f"Not quite '{candidate}', {child_name}! Hint: {question.hint or 'Break the problem into smaller steps and try again.'}"
+    raw = llm_hint or fallback
+    _, safe_reply, _ = filter_ai_output(raw, forbidden_answer=question.correct_answer)
+    return safe_reply
 
 
 def _call_llm_compact(
-    child_name: str,
     context_summary: str,
     user_text: str,
     history: list[dict],
+    forbidden_answer: str | None = None,
 ) -> str | None:
-    """Invoke OpenRouter (sk-or-) or Google Gemini with 6-turn history cap, cache, and 429 cooldown."""
-    global _QUOTA_COOLDOWN_UNTIL
-    settings = get_settings()
-    api_key = settings.llm_api_key.strip()
-    if not api_key or not _allow_live_llm_call(settings.llm_max_calls_per_min):
-        return None
-
-    cache_key = (child_name, f"{context_summary}|{user_text.strip().lower()}")
-    cached = _CACHE.get(cache_key)
-    now = time.monotonic()
-    if cached and (now - cached[0]) < _CACHE_TTL_SECS:
-        return cached[1]
-
+    """Invoke unified LLM provider (Emergent primary -> OpenRouter/Gemini fallback) without sending child PII."""
     trimmed_history = history[-6:] if history else []
     system_text = (
-        f"You are Yazh Buddy, a warm, encouraging AI coach talking to {child_name}. "
-        f"Current live context: {context_summary}. "
-        "Reply directly to the child's latest message in 1-3 short, natural sentences. "
-        "Refer to earlier chat turns naturally when relevant, and never help bypass screen locks."
+        "You are Yazh Buddy, a warm, encouraging AI learning coach talking to a student. "
+        f"Current anonymized learning context: {context_summary}. "
+        "Explain concepts clearly and give hints rather than giving away active quiz answers. "
+        "Reply in 1-3 short, age-appropriate sentences and never help bypass screen locks."
     )
-
-    if api_key.startswith("sk-or-"):
-        messages = [{"role": "system", "content": system_text}]
-        for turn in trimmed_history:
-            role = "assistant" if turn.get("role") == "assistant" else "user"
-            txt = str(turn.get("text", "")).strip()
-            if txt:
-                messages.append({"role": role, "content": txt})
-        messages.append({"role": "user", "content": user_text})
-
-        candidate_models = [
-            settings.llm_model if ("/" in settings.llm_model or settings.llm_model == "openrouter/free") else "openrouter/free",
-            settings.llm_fallback_model if "/" in settings.llm_fallback_model else "google/gemini-2.5-flash-lite",
-        ]
-        headers = {
-            "Authorization": f"Bearer {api_key}",
-            "HTTP-Referer": "https://yazh.family",
-            "X-Title": "YAZH Family Coach",
-        }
-        for model_name in dict.fromkeys(candidate_models):
-            try:
-                _CALL_TIMESTAMPS.append(time.monotonic())
-                resp = httpx.post(
-                    "https://openrouter.ai/api/v1/chat/completions",
-                    headers=headers,
-                    json={
-                        "model": model_name,
-                        "messages": messages,
-                        "max_tokens": 320,
-                        "temperature": 0.65,
-                    },
-                    timeout=10.0,
-                )
-                if resp.status_code == 429:
-                    _QUOTA_COOLDOWN_UNTIL = time.monotonic() + _COOLDOWN_SECS
-                    continue
-                if resp.status_code == 200:
-                    choices = resp.json().get("choices", [])
-                    msg_content = choices[0].get("message", {}).get("content", "").strip() if choices else ""
-                    if msg_content:
-                        _CACHE[cache_key] = (time.monotonic(), msg_content)
-                        return msg_content
-            except Exception:
-                continue
-        return None
-
-    contents = []
+    messages = [{"role": "system", "content": system_text}]
     for turn in trimmed_history:
-        role = "model" if turn.get("role") == "assistant" else "user"
+        role = "assistant" if turn.get("role") == "assistant" else "user"
         txt = str(turn.get("text", "")).strip()
         if txt:
-            contents.append({"role": role, "parts": [{"text": txt}]})
-    contents.append({"role": "user", "parts": [{"text": user_text}]})
-    payload = {
-        "system_instruction": {"parts": [{"text": system_text}]},
-        "contents": contents,
-        "generationConfig": {"maxOutputTokens": 160, "temperature": 0.65},
-    }
+            messages.append({"role": role, "content": txt})
+    messages.append({"role": "user", "content": user_text})
 
-    for model_name in [settings.llm_model, settings.llm_fallback_model]:
-        if not model_name or "/" in model_name:
-            continue
-        try:
-            _CALL_TIMESTAMPS.append(time.monotonic())
-            resp = httpx.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}",
-                json=payload,
-                timeout=8.0,
-            )
-            if resp.status_code == 429:
-                _QUOTA_COOLDOWN_UNTIL = time.monotonic() + _COOLDOWN_SECS
-                continue
-            if resp.status_code == 200:
-                candidates = resp.json().get("candidates", [])
-                parts = candidates[0]["content"]["parts"] if candidates else []
-                text = parts[0].get("text", "").strip() if parts else ""
-                if text:
-                    _CACHE[cache_key] = (time.monotonic(), text)
-                    return text
-        except Exception:
-            continue
-    return None
+    cache_key = f"coach|student|{context_summary}|{user_text.strip().lower()}"
+    raw = call_llm_chat(messages, max_tokens=220, temperature=0.55, cache_key=cache_key)
+    if not raw:
+        return None
+    _, safe_reply, _ = filter_ai_output(raw, forbidden_answer=forbidden_answer)
+    return safe_reply
 
 
 def generate_conversational_reply(
@@ -268,9 +208,8 @@ def generate_conversational_reply(
                     "suggested_action": "Ask for the next mission or redeem screen minutes.",
                 }
             db.commit()
-            hint = first_question.hint or "Look closely at the question and try again."
             return {
-                "reply": f"Not quite '{candidate}', {child.display_name}! Here is a clue: {hint}. Want to try another answer?",
+                "reply": _explain_mistake_with_coach(child.display_name, first_question, candidate),
                 "flagged_safety": False,
                 "category": "quiz_retry",
                 "tool_executed": "submit_answer",
@@ -279,14 +218,15 @@ def generate_conversational_reply(
                 "suggested_action": "Say or type your next guess.",
             }
 
-    # 2. Scoped Task Hint / Question Readout
+    # 2. Scoped Task Hint / Question Readout (without spoiling active answer)
     if any(w in q_low for w in ("hint", "clue", "stuck", "don't know", "dont know", "explain")) or (
         "quiz" in prev_assistant and any(w in q_low for w in ("yes", "help", "sure", "please"))
     ):
         if first_task and first_question:
-            hint_txt = first_question.hint or f"Break '{first_question.prompt}' into smaller pieces step by step."
+            raw_hint = first_question.hint or f"Break '{first_question.prompt}' into smaller pieces step by step."
+            _, safe_hint, _ = filter_ai_output(raw_hint, forbidden_answer=first_question.correct_answer)
             return {
-                "reply": f"For '{first_task.title}' ({first_question.prompt}): {hint_txt}",
+                "reply": f"For '{first_task.title}' ({first_question.prompt}): {safe_hint}",
                 "flagged_safety": False,
                 "category": "hint",
                 "tool_executed": "request_hint",
@@ -305,7 +245,20 @@ def generate_conversational_reply(
                 "suggested_action": "Tap Submit once you finish this task.",
             }
 
-    # 3. Direct math question helper
+    # 3. Direct math question helper (guided hint if matching active quiz, otherwise safe evaluation)
+    if _is_active_quiz_spoiler(clean_text, first_question):
+        hint_txt = (first_question.hint if first_question and first_question.hint else "Try breaking the numbers into smaller parts first.")
+        _, safe_hint, _ = filter_ai_output(hint_txt, forbidden_answer=first_question.correct_answer if first_question else None)
+        return {
+            "reply": f"That looks like your active quiz! I won't spoil the answer — here is a clue: {safe_hint}",
+            "flagged_safety": False,
+            "category": "hint",
+            "tool_executed": "request_hint",
+            "points_awarded": 0,
+            "points_balance": balance,
+            "suggested_action": "Try solving it and say 'my answer is ...'.",
+        }
+
     math_ans = _try_safe_math(clean_text)
     if math_ans:
         return {
@@ -318,15 +271,19 @@ def generate_conversational_reply(
             "suggested_action": "Try solving your next quiz question.",
         }
 
-    # 4. Compact Live Gemini Call (when API key is set and within quota)
+    # 4. Compact Live LLM Call (Emergent primary -> OpenRouter/Gemini fallback, anonymized context)
     tasks_brief = ", ".join(f"{t.title} ({t.points} pts)" for t in active_tasks[:3]) or "none pending"
     q_brief = f" | Active quiz: {first_question.prompt}" if first_question else ""
-    mood_brief = f"{latest_mood.mood} on {latest_mood.logged_date}" if latest_mood else "not logged today"
     ctx_summary = (
         f"balance={balance} pts (~{available_mins} mins screen time), streak={streak}d, "
-        f"mood={mood_brief}, tasks=[{tasks_brief}]{q_brief}"
+        f"tasks=[{tasks_brief}]{q_brief}"
     )
-    llm_reply = _call_llm_compact(child.display_name, ctx_summary, clean_text, history)
+    llm_reply = _call_llm_compact(
+        ctx_summary,
+        clean_text,
+        history,
+        forbidden_answer=first_question.correct_answer if first_question else None,
+    )
     if llm_reply:
         return {
             "reply": llm_reply,
@@ -412,7 +369,6 @@ def generate_conversational_reply(
             "suggested_action": None,
         }
 
-    # Fallback tailored directly to what user actually wrote + active context
     snippet = clean_text[:60] + ("..." if len(clean_text) > 60 else "")
     ctx_tail = (
         f"Your top mission '{first_task.title}' is ready for +{first_task.points} pts."

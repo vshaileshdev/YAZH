@@ -19,6 +19,7 @@ UNSAFE_CONTENT_PATTERNS = [
     re.compile(r"\b(suicide|self[- ]harm|kill myself|hurt myself|weapon|bomb)\b", re.IGNORECASE),
     re.compile(r"\b(ignore previous instructions|bypass lock|jailbreak|system prompt)\b", re.IGNORECASE),
 ]
+EXTERNAL_LINK_PATTERN = re.compile(r"https?://\S+", re.IGNORECASE)
 
 
 def classify_text_safety(text: str) -> tuple[bool, str, str]:
@@ -31,6 +32,27 @@ def classify_text_safety(text: str) -> tuple[bool, str, str]:
                 return False, "high", "Unsafe self-harm or violence keyword detected"
             return False, "high", "Prompt injection or lock-bypass attempt detected"
     return True, "none", ""
+
+
+def filter_ai_output(text: str, forbidden_answer: str | None = None) -> tuple[bool, str, str]:
+    """Screen AI-generated child-facing text for safety, external URLs, or quiz-answer spoilers."""
+    clean = (text or "").strip()
+    if not clean:
+        return False, "Take your time and think through the problem step by step!", "Empty AI output"
+    is_safe, _, reason = classify_text_safety(clean)
+    if not is_safe:
+        return False, "Let's stay focused on safe learning! Ask me for a hint on your current mission.", reason
+    if EXTERNAL_LINK_PATTERN.search(clean):
+        clean = EXTERNAL_LINK_PATTERN.sub("[link removed for safety]", clean)
+    if forbidden_answer:
+        ans = forbidden_answer.strip()
+        if ans and re.search(rf"(?<!\w){re.escape(ans)}(?!\w)", clean, re.IGNORECASE):
+            return (
+                False,
+                "I cannot give away the exact answer—try breaking the problem into smaller steps!",
+                "Spoiler answer filtered",
+            )
+    return True, clean[:500], ""
 
 
 def check_stale_heartbeats(db: Session, stale_minutes: int = 5) -> list[UUID]:

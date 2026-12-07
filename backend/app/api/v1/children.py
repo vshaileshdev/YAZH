@@ -59,7 +59,12 @@ from app.services.coach import generate_conversational_reply
 from app.services.policy import append_points, get_or_create_reward_rule, get_points_balance, log_audit
 from app.services.reports import compute_weekly_report
 from app.services.safety import check_stale_heartbeats, classify_text_safety, run_retention_cleanup
-from app.services.voice import bind_voice_conversation_id, create_voice_session, record_post_call_summary
+from app.services.voice import (
+    bind_voice_conversation_id,
+    create_voice_session,
+    record_post_call_summary,
+    synthesize_elevenlabs_tts,
+)
 
 router = APIRouter(prefix="/children", tags=["children"])
 
@@ -953,6 +958,7 @@ def voice_bidirectional_turn(
             session.safety_flag = "high"
         db.commit()
 
+    audio_b64, audio_mime, v_provider = synthesize_elevenlabs_tts(res["reply"])
     return VoiceTurnResponse(
         conversation_id=conv_id,
         reply_text=res["reply"],
@@ -961,4 +967,7 @@ def voice_bidirectional_turn(
         points_awarded=res["points_awarded"],
         flagged_safety=res["flagged_safety"],
         suggested_action=res["suggested_action"],
+        voice_provider=v_provider,
+        audio_base64=audio_b64,
+        audio_mime=audio_mime,
     )

@@ -11,6 +11,7 @@ from app.core.config import get_settings  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.db.session import engine  # noqa: E402
 from app.main import app  # noqa: E402
+from app.services.llm_provider import reset_provider_state  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -18,8 +19,10 @@ def reset_db():
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     get_settings.cache_clear()
+    reset_provider_state()
     yield
     get_settings.cache_clear()
+    reset_provider_state()
 
 
 client = TestClient(app)

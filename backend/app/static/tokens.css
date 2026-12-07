@@ -6,46 +6,54 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
 
-  --color-error: #DC2626; --color-success: #16A34A;
-  --container: 1320px; --gutter: 32px; --gap-columns: 28px; --section-gap-s: 88px; --section-gap: 112px; --section-gap-l: 144px;
+  --color-error: #DC2626; --color-success: #15803D;
+  --container: 1360px; --gutter: 32px; --gap-columns: 28px; --section-gap-s: 80px; --section-gap: 104px; --section-gap-l: 136px;
   --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
 
-  /* Warm Cream + Coral Orange Bento Palette */
-  --color-paper: #FAF6EC;
-  --color-paper-2: #F3EDE0;
+  /* Figma Creative 3D Studio Palette (#FDE1DF -> #FFFFFF + Crimson #9F0B0B) */
+  --color-paper: #FFF7F6;
+  --color-paper-2: #FDE9E7;
   --color-paper-3: #FFFFFF;
-  --color-ink: #1C1A19;
-  --color-ink-2: #3A3634;
-  --color-muted: #6C6660;
-  --color-rule: #E5DEC9;
-  --color-accent: #F97336;
-  --color-accent-2: #E45A1C;
+  --color-blush: #FDE1DF;
+  --color-ink: #1F0909;
+  --color-ink-2: #4A1C1C;
+  --color-muted: #7B4D4D;
+  --color-rule: rgba(159, 11, 11, 0.16);
+  --color-accent: #9F0B0B;
+  --color-accent-2: #A41818;
   --color-accent-ink: #FFFFFF;
-  --color-focus: #F97336;
-  --color-card: #FFFFFF;
-  --color-card-ink: #1C1A19;
+  --color-focus: #9F0B0B;
+  --color-card: rgba(255, 255, 255, 0.90);
+  --color-card-ink: #1F0909;
 
-  /* Pastel Bento Surfaces */
-  --pastel-sky: #BCE7FA;
-  --pastel-sky-deep: #2563EB;
-  --pastel-yellow: #FDE791;
-  --pastel-yellow-deep: #B45309;
-  --pastel-mint: #BDF2CF;
+  /* Signature Figma Gradients */
+  --gradient-canvas: linear-gradient(180deg, #FDE1DF 0%, #FFF7F6 38%, #FFFFFF 100%);
+  --gradient-hero-text: linear-gradient(180deg, #9F0B0B 0%, #FFFCFC 100%);
+  --gradient-sub-text: linear-gradient(180deg, #9F0B0B 0%, #FFFCFC 144.3%);
+
+  /* Harmonized 3D Pastel Surfaces */
+  --pastel-sky: #E3F1FD;
+  --pastel-sky-deep: #1D4ED8;
+  --pastel-yellow: #FFF1C9;
+  --pastel-yellow-deep: #9A5404;
+  --pastel-mint: #DFF7E8;
   --pastel-mint-deep: #15803D;
-  --pastel-lavender: #EED4FA;
+  --pastel-lavender: #F2E7FE;
   --pastel-lavender-deep: #7E22CE;
-  --pastel-peach: #FCD7B6;
+  --pastel-peach: #FFE5DC;
   --pastel-gold: #F8CD46;
-  --pastel-rose: #FAD4DE;
-  --pastel-rose-deep: #BE123C;
-  --color-shadow: rgba(28, 26, 25, 0.08);
-  --color-overlay: rgba(28, 26, 25, 0.56);
+  --pastel-rose: #FDE1DF;
+  --pastel-rose-deep: #9F0B0B;
+  --color-shadow: rgba(159, 11, 11, 0.10);
+  --color-overlay: rgba(31, 9, 9, 0.62);
 
-  --font-display: "Gabarito", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Manrope", ui-sans-serif, system-ui, sans-serif;
   --font-body: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-script: "Cormorant Garamond", Georgia, serif;
   --font-outlier: var(--font-display);
-  --radius-card: 28px; --radius-control: 999px; --radius-pill: 999px; --radius-well: 20px; --rule-hair: 1px; --rule-bar: 2px;
-  --shadow-card: 0 18px 40px -18px rgba(28, 26, 25, 0.14);
-  --shadow-soft: 0 8px 20px -10px rgba(28, 26, 25, 0.10);
-  --tracking-display: -0.025em; --display-weight: 800;
+  --radius-card: 24px; --radius-control: 10px; --radius-pill: 999px; --radius-well: 18px; --rule-hair: 1px; --rule-bar: 3px;
+  --shadow-card: 0 22px 48px -22px rgba(159, 11, 11, 0.20), 0 4px 14px -6px rgba(31, 9, 9, 0.06);
+  --shadow-soft: 0 10px 24px -12px rgba(159, 11, 11, 0.16);
+  --shadow-3d: 0 28px 60px -24px rgba(159, 11, 11, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --tracking-display: -0.04em; --display-weight: 800;
 }

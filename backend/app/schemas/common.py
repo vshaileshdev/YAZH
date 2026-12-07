@@ -409,6 +409,18 @@ class WeeklyReportResponse(BaseModel):
     total_screen_minutes_7d: int
     usage_by_app: list[UsageByAppItem]
     insights: list[WellbeingInsightItem]
+    adaptive_level: int = 1
+    strengths: list[str] = Field(default_factory=list)
+    learning_gaps: list[str] = Field(default_factory=list)
+    recommended_goal: str = ""
+    category_breakdown: dict[str, dict[str, int]] = Field(default_factory=dict)
+    difficulty_breakdown: dict[str, dict[str, float | int]] = Field(default_factory=dict)
+
+
+class AiPlanGenerateRequest(BaseModel):
+    learning_goal: str = Field(default="", max_length=200)
+    focus_subjects: list[str] = Field(default_factory=list, max_length=6)
+    difficulty_override: int | None = Field(default=None, ge=1, le=3)
 
 
 class MoodCreateRequest(BaseModel):
@@ -499,4 +511,7 @@ class VoiceTurnResponse(BaseModel):
     points_awarded: int = 0
     flagged_safety: bool = False
     suggested_action: str | None = None
+    voice_provider: str = "local_browser_speech"
+    audio_base64: str | None = None
+    audio_mime: str | None = None
 

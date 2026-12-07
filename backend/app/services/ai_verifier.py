@@ -1,13 +1,12 @@
-"""AI-powered automatic task & camera photo submission verifier with limited-key budget protection."""
+"""AI-powered automatic task & photo submission verifier with Emergent primary, fallback, and fail-closed safety."""
 import base64
-import json
 import re
 
 import httpx
 
-from app.core.config import get_settings
 from app.models import QuizQuestion, Task
-from app.services.safety import classify_text_safety
+from app.services.llm_provider import call_llm_chat, parse_json_payload
+from app.services.safety import classify_text_safety, filter_ai_output
 from app.services.storage import load_and_decrypt_evidence
 
 WORD_NUMBERS = {
@@ -25,94 +24,21 @@ def _normalize_token(text: str) -> str:
     return WORD_NUMBERS.get(low, low)
 
 
-def _extract_json_verdict(raw: str) -> dict | None:
-    cleaned = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-    s, e = cleaned.find("{"), cleaned.rfind("}")
-    if s != -1 and e > s:
-        cleaned = cleaned[s : e + 1]
-    parsed = json.loads(cleaned)
+def _call_openrouter_json(messages: list[dict], model_override: str | None = None) -> dict | None:
+    """Invoke configured LLM provider (Emergent primary -> OpenRouter/Gemini fallback) and parse JSON verdict."""
+    raw = call_llm_chat(
+        messages,
+        max_tokens=220,
+        temperature=0.2,
+        model_override=model_override,
+        use_cache=False,
+        post_fn=httpx.post,
+    )
+    if not raw:
+        return None
+    parsed = parse_json_payload(raw, expect_type=dict)
     if isinstance(parsed, dict) and "passed" in parsed:
         return parsed
-    return None
-
-
-def _to_gemini_parts(content) -> list[dict]:
-    if isinstance(content, str):
-        return [{"text": content}]
-    parts: list[dict] = []
-    for item in content or []:
-        if item.get("type") == "text":
-            parts.append({"text": str(item.get("text", ""))})
-        elif item.get("type") == "image_url":
-            url = str(item.get("image_url", {}).get("url", ""))
-            if url.startswith("data:") and ";base64," in url:
-                header, b64_data = url.split(";base64,", 1)
-                mime = header.removeprefix("data:") or "image/jpeg"
-                parts.append({"inline_data": {"mime_type": mime, "data": b64_data}})
-    return parts
-
-
-def _call_openrouter_json(messages: list[dict], model_override: str | None = None) -> dict | None:
-    settings = get_settings()
-    api_key = settings.llm_api_key.strip()
-    if not api_key:
-        return None
-
-    if api_key.startswith("sk-or-"):
-        models = [model_override] if model_override else [
-            settings.llm_model if "/" in settings.llm_model else "openrouter/free",
-            "google/gemini-2.5-flash-lite",
-        ]
-        for model_name in dict.fromkeys(m for m in models if m):
-            try:
-                resp = httpx.post(
-                    "https://openrouter.ai/api/v1/chat/completions",
-                    headers={"Authorization": f"Bearer {api_key}"},
-                    json={
-                        "model": model_name,
-                        "messages": messages,
-                        "max_tokens": 220,
-                        "temperature": 0.2,
-                    },
-                    timeout=12.0,
-                )
-                if resp.status_code != 200:
-                    continue
-                raw = resp.json()["choices"][0]["message"]["content"]
-                parsed = _extract_json_verdict(raw)
-                if parsed is not None:
-                    return parsed
-            except Exception:
-                continue
-        return None
-
-    # Google Gemini REST fallback when LLM_API_KEY is a Gemini key
-    gemini_contents = [
-        {"role": "model" if m.get("role") == "assistant" else "user", "parts": _to_gemini_parts(m.get("content", ""))}
-        for m in messages
-    ]
-    gemini_models = [settings.llm_model, settings.llm_fallback_model, "gemini-2.0-flash"]
-    for model_name in dict.fromkeys(m for m in gemini_models if m and "/" not in m):
-        try:
-            resp = httpx.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent",
-                params={"key": api_key},
-                json={
-                    "contents": gemini_contents,
-                    "generationConfig": {"maxOutputTokens": 220, "temperature": 0.2},
-                },
-                timeout=12.0,
-            )
-            if resp.status_code != 200:
-                continue
-            candidates = resp.json().get("candidates", [])
-            parts = candidates[0]["content"]["parts"] if candidates else []
-            raw = parts[0].get("text", "") if parts else ""
-            parsed = _extract_json_verdict(raw)
-            if parsed is not None:
-                return parsed
-        except Exception:
-            continue
     return None
 
 
@@ -123,6 +49,14 @@ def _is_low_effort_text(text: str) -> bool:
     if clean in {"done", "ok", "yes", "finished", "asdf", "test", "na", "n/a"}:
         return True
     return False
+
+
+def _explain_wrong_quiz_attempt(question: QuizQuestion, raw_ans: str, expected: str) -> str:
+    """Return a constructive explanation + hint for a wrong quiz answer without revealing the answer."""
+    hint = question.hint or "Break the question into smaller steps and check each number carefully."
+    explanation = f"'{raw_ans}' is not quite right yet. Hint: {hint}"
+    _, safe_feedback, _ = filter_ai_output(explanation, forbidden_answer=expected)
+    return safe_feedback
 
 
 def evaluate_task_submission_with_ai(
@@ -204,11 +138,12 @@ def evaluate_task_submission_with_ai(
             )
             if ai_res is not None:
                 passed = bool(ai_res.get("passed", False))
+                _, safe_fb, _ = filter_ai_output(str(ai_res.get("feedback", "AI checked your photo proof.")))
                 return {
                     "passed": passed,
                     "status": "verified" if passed else "rejected",
                     "score": float(ai_res.get("score", 0.9 if passed else 0.2)),
-                    "feedback": str(ai_res.get("feedback", "AI checked your photo proof."))[:240],
+                    "feedback": safe_fb[:240],
                     "verified_by": "ai_vision",
                     "unsafe": False,
                 }
@@ -238,38 +173,42 @@ def evaluate_task_submission_with_ai(
         if _normalize_token(raw_ans) == _normalize_token(expected):
             return {
                 "passed": True,
+                "status": "verified",
                 "score": 1.0,
                 "feedback": f"Correct! '{raw_ans}' matches the answer.",
                 "verified_by": "ai_quiz",
                 "unsafe": False,
             }
-        # Ask AI for semantic/equivalence check before rejecting
         ai_quiz = _call_openrouter_json(
             [
                 {
                     "role": "user",
                     "content": (
                         f"Question: '{question.prompt}'. Expected answer: '{expected}'. "
-                        f"Child answered: '{raw_ans}'. Accept if mathematically or semantically equivalent "
-                        "(e.g. 'twelve' for '12', '8 days' for '8'). "
-                        'Return JSON: {"passed": true|false, "score": 0.0-1.0, "feedback": "short kind feedback"}.'
+                        f"Child answered: '{raw_ans}'. Accept ONLY if mathematically or semantically equivalent "
+                        "(e.g. 'twelve' for '12'). If wrong, explain the mistake gently and give a hint WITHOUT revealing the answer. "
+                        'Return JSON: {"passed": true|false, "score": 0.0-1.0, "feedback": "1-2 supportive sentences"}.'
                     ),
                 }
             ]
         )
         if ai_quiz is not None:
+            passed = bool(ai_quiz.get("passed", False))
+            raw_fb = str(ai_quiz.get("feedback", "Checked your quiz answer."))
+            _, safe_fb, _ = filter_ai_output(raw_fb, forbidden_answer=None if passed else expected)
             return {
-                "passed": bool(ai_quiz.get("passed", False)),
-                "score": float(ai_quiz.get("score", 1.0 if ai_quiz.get("passed") else 0.0)),
-                "feedback": str(ai_quiz.get("feedback", "Checked your quiz answer."))[:240],
+                "passed": passed,
+                "status": "verified" if passed else "rejected",
+                "score": float(ai_quiz.get("score", 1.0 if passed else 0.0)),
+                "feedback": safe_fb[:240],
                 "verified_by": "ai_quiz",
                 "unsafe": False,
             }
-        hint = question.hint or "Check the problem carefully and try once more."
         return {
             "passed": False,
+            "status": "rejected",
             "score": 0.0,
-            "feedback": f"Not quite right. Hint: {hint}",
+            "feedback": _explain_wrong_quiz_attempt(question, raw_ans, expected),
             "verified_by": "rule_quiz",
             "unsafe": False,
         }
@@ -284,6 +223,7 @@ def evaluate_task_submission_with_ai(
         if recorded >= min(target_steps, 50) or (not _is_low_effort_text(ans_clean) and "step" in ans_clean.lower()):
             return {
                 "passed": True,
+                "status": "verified",
                 "score": 1.0,
                 "feedback": f"Awesome movement! Verified {recorded or 'active'} steps for '{task.title}'.",
                 "verified_by": "ai_sensor",
@@ -291,13 +231,13 @@ def evaluate_task_submission_with_ai(
             }
         return {
             "passed": False,
+            "status": "rejected",
             "score": 0.2,
             "feedback": f"Record at least {min(target_steps, 50)} steps or explain your exercise for '{task.title}'.",
             "verified_by": "rule_sensor",
             "unsafe": False,
         }
 
-    # Use AI to verify general reading/reflection/task completion notes
     ai_task = _call_openrouter_json(
         [
             {
@@ -313,10 +253,13 @@ def evaluate_task_submission_with_ai(
         ]
     )
     if ai_task is not None:
+        passed = bool(ai_task.get("passed", True))
+        _, safe_fb, _ = filter_ai_output(str(ai_task.get("feedback", "AI reviewed your work.")))
         return {
-            "passed": bool(ai_task.get("passed", True)),
-            "score": float(ai_task.get("score", 0.95 if ai_task.get("passed") else 0.2)),
-            "feedback": str(ai_task.get("feedback", "AI reviewed your work."))[:240],
+            "passed": passed,
+            "status": "verified" if passed else "rejected",
+            "score": float(ai_task.get("score", 0.95 if passed else 0.2)),
+            "feedback": safe_fb[:240],
             "verified_by": "ai_eval",
             "unsafe": False,
         }
@@ -324,6 +267,7 @@ def evaluate_task_submission_with_ai(
     if evidence_type == "timer" or not _is_low_effort_text(ans_clean):
         return {
             "passed": True,
+            "status": "verified",
             "score": 0.9,
             "feedback": f"Verified completion of '{task.title}'.",
             "verified_by": "rule_eval",
@@ -331,6 +275,7 @@ def evaluate_task_submission_with_ai(
         }
     return {
         "passed": False,
+        "status": "rejected",
         "score": 0.2,
         "feedback": f"Write a short note (or attach a camera photo) showing how you finished '{task.title}'.",
         "verified_by": "rule_eval",

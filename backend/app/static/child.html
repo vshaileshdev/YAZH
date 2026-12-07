@@ -3,38 +3,51 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YAZH Child App</title>
+  <title>YAZH Child App — 3D Mission Studio</title>
   <link rel="icon" type="image/svg+xml" href="/static/assets/yazh_logo.svg" />
   <meta name="description" content="Dedicated YAZH Child app for missions, mood check-ins, bidirectional voice buddy, AI coach, and family leaderboard." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@800&family=Manrope:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/app.css" />
-  <style>
-    /* Hallmark · shape: child-app · genre: playful · theme: Squeeze-Cream · v2.0.0 */
-    html, body { overflow-x: clip; }
-    :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-    .btn:active, .mood-btn:active, .week-nav-btn:active, .week-day:active { transform: translateY(1px); }
-    .btn:disabled, .mood-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,600&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/tokens.css?v=3d2" />
+  <link rel="stylesheet" href="/static/base.css?v=3d2" />
+  <link rel="stylesheet" href="/static/app.css?v=3d2" />
 </head>
 <body>
   <header class="app-header">
     <div class="container app-header-inner">
-      <div>
-        <div class="brand-row">
-          <img src="/static/assets/yazh_logo.svg" width="34" height="34" alt="YAZH Child logo" style="border-radius:10px;" />
-          <div class="brand-title">YAZH Child</div>
+      <div class="brand-row">
+        <a class="yazh-mark" href="/">
+          <img src="/static/assets/yazh_logo.svg" width="32" height="32" alt="YAZH logo" style="border-radius:9px;" />
+          <span class="yazh-mark-text">
+            <span class="yazh-mark-main">YAZH</span>
+          </span>
+        </a>
+        <div>
+          <div class="brand-title">Mission Studio</div>
+          <div class="brand-subtitle">Play missions, earn minutes &amp; chat with AI Buddy</div>
         </div>
-        <div class="brand-subtitle">Play missions, earn minutes, talk to Buddy</div>
       </div>
       <div class="header-actions">
         <span id="childStatusBadge" class="status-chip warn">Not Paired</span>
-        <a class="text-link" href="/parent">Parent URL</a>
+        <a class="text-link" href="/parent">Parent Portal</a>
+        <a class="text-link" href="/console">Console</a>
         <a class="text-link" href="/">Home</a>
       </div>
     </div>
   </header>
+
+  <section class="container single-stage--child" style="padding-top:var(--space-md);padding-inline:var(--gutter);margin-inline:auto;">
+    <div class="studio-banner">
+      <div class="studio-banner-left">
+        <img class="studio-mascot-thumb" src="/static/assets/figma/mascot_3d.png" width="60" height="60" alt="YAZH 3D Buddy Mascot" />
+        <div>
+          <div class="studio-banner-title">Hey Explorer!</div>
+          <div class="muted">Complete missions &amp; check in with Buddy to unlock minutes.</div>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <main class="container single-stage single-stage--child">
     <section class="surface-tile" aria-label="Child App">
@@ -407,7 +420,9 @@
         activeConversationId = res.conversation_id;
         voiceHistory.push({ role: 'assistant', text: res.reply_text, flagged: res.flagged_safety });
         renderChatThread('voiceChatThread', voiceHistory);
-        const modeTxt = window._voiceModeLabel || 'Browser Speech (Local Buddy)';
+        const modeTxt = res.voice_provider === 'elevenlabs_tts'
+          ? 'ElevenLabs Voice Buddy'
+          : (window._voiceModeLabel || 'Browser Speech (Local Buddy)');
         document.getElementById('voiceTesterLog').textContent = res.tool_executed
           ? `${modeTxt} | Action: ${res.tool_executed} (Balance: ${res.points_balance} pts)`
           : `${modeTxt} (Balance: ${res.points_balance} pts)`;
@@ -417,12 +432,25 @@
           await Promise.all([loadChildTasks(), refreshChildGamification()]);
         }
 
+        const resumeHandsFree = () => {
+          if (spokenMode && document.getElementById('voiceHandsFree')?.checked) startSpeechListening();
+        };
+        if (res.audio_base64) {
+          try {
+            if (window._yazhAudio) { window._yazhAudio.pause(); }
+            const audio = new Audio(`data:${res.audio_mime || 'audio/mpeg'};base64,${res.audio_base64}`);
+            window._yazhAudio = audio;
+            audio.onended = resumeHandsFree;
+            await audio.play();
+            return;
+          } catch {
+            // Fall through to browser speech synthesis if audio playback is blocked
+          }
+        }
         if ('speechSynthesis' in window) {
           window.speechSynthesis.cancel();
           const utter = new SpeechSynthesisUtterance(res.reply_text);
-          utter.onend = () => {
-            if (spokenMode && document.getElementById('voiceHandsFree')?.checked) startSpeechListening();
-          };
+          utter.onend = resumeHandsFree;
           window.speechSynthesis.speak(utter);
         }
       } catch (e) { toast(e.message, 'err'); }

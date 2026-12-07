@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: yazh-web-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    preDeployCommand: alembic upgrade head
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: UNLOCK_GRANT_HMAC_SECRET
+        generateValue: true
+      - key: MEDIA_FERNET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: yazh-postgres
+          property: connectionString
+
+databases:
+  - name: yazh-postgres
+    plan: free
+    databaseName: yazh
+    user: yazh_user

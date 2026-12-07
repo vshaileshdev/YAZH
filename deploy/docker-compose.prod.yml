@@ -40,7 +40,7 @@ services:
       - encrypted_media:/app/encrypted_media
 
   caddy:
-    image: caddy:2-alpine
+    image: caddy:2.10-alpine
     restart: unless-stopped
     ports:
       - "80:80"

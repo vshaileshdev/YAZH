@@ -7,8 +7,12 @@ from uuid import UUID
 
 import bcrypt
 import jwt
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
 
 from app.core.config import get_settings
+
+_ARGON2_HASHER = PasswordHasher()
 
 
 def utc_now() -> datetime:
@@ -16,12 +20,32 @@ def utc_now() -> datetime:
 
 
 def hash_password(password: str) -> str:
-    salt = bcrypt.gensalt()
-    return bcrypt.hashpw(password.encode("utf-8"), salt).decode("utf-8")
+    """Hash new passwords with Argon2id (memory-hard, OWASP recommended)."""
+    return _ARGON2_HASHER.hash(password)
 
 
 def verify_password(plain_password: str, password_hash: str) -> bool:
-    return bcrypt.checkpw(plain_password.encode("utf-8"), password_hash.encode("utf-8"))
+    """Verify both Argon2id and legacy bcrypt hashes without breaking existing accounts."""
+    if not password_hash:
+        return False
+    if password_hash.startswith("$argon2"):
+        try:
+            return _ARGON2_HASHER.verify(password_hash, plain_password)
+        except VerifyMismatchError:
+            return False
+        except Exception:
+            return False
+    try:
+        return bcrypt.checkpw(plain_password.encode("utf-8"), password_hash.encode("utf-8"))
+    except Exception:
+        return False
+
+
+def password_needs_rehash(password_hash: str) -> bool:
+    """Return True if a legacy bcrypt or outdated Argon2id hash should be upgraded on login."""
+    if not password_hash.startswith("$argon2id$"):
+        return True
+    return _ARGON2_HASHER.check_needs_rehash(password_hash)
 
 
 def hash_token(token: str) -> str:
