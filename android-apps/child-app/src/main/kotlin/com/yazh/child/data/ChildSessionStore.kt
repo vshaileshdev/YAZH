@@ -16,10 +16,10 @@ class ChildSessionStore(context: Context) {
 
     var baseUrl: String
         get() {
-            val saved = prefs.getString("base_url", "http://10.31.192.2:8000") ?: "http://10.31.192.2:8000"
-            return if (saved == "http://10.0.2.2:8000") "http://10.31.192.2:8000" else saved
+            val saved = (prefs.getString("base_url", DEFAULT_BASE_URL) ?: DEFAULT_BASE_URL).trim()
+            return normalizeBaseUrl(saved)
         }
-        set(value) = prefs.edit().putString("base_url", value).apply()
+        set(value) = prefs.edit().putString("base_url", normalizeBaseUrl(value)).apply()
 
     var accessToken: String?
         get() = prefs.getString("access_token", null)
@@ -96,5 +96,22 @@ class ChildSessionStore(context: Context) {
 
     companion object {
         val clock = MonotonicServerClock()
+        const val DEFAULT_BASE_URL = "https://yazh-web-api.onrender.com"
+        private val LEGACY_LOCAL_URLS = setOf(
+            "http://10.0.2.2:8000",
+            "http://10.31.192.2:8000",
+            "http://127.0.0.1:8000",
+            "http://localhost:8000",
+        )
+
+        private fun normalizeBaseUrl(url: String): String {
+            val cleaned = url.trim().trimEnd('/')
+            return when {
+                cleaned.isEmpty() || cleaned in LEGACY_LOCAL_URLS -> DEFAULT_BASE_URL
+                cleaned == "http://yazh-web-api.onrender.com" || cleaned == "yazh-web-api.onrender.com" -> DEFAULT_BASE_URL
+                !cleaned.startsWith("http://") && !cleaned.startsWith("https://") -> "https://$cleaned"
+                else -> cleaned
+            }
+        }
     }
 }

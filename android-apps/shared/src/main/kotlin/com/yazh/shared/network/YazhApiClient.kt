@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
 class ApiException(val statusCode: Int, message: String) : Exception(message)
 
 class YazhApiClient(
-    var baseUrl: String = "http://10.0.2.2:8000",
+    var baseUrl: String = "https://yazh-web-api.onrender.com",
     private val accessTokenProvider: () -> String? = { null },
 ) {
     val json = Json {
@@ -29,8 +29,9 @@ class YazhApiClient(
     }
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(25, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -84,8 +85,11 @@ class YazhApiClient(
             }
         } catch (ex: ApiException) {
             throw ex
-        } catch (_: Exception) {
-            throw ApiException(0, "Cannot reach server at $cleanBase. Check Wi-Fi.")
+        } catch (ex: Exception) {
+            throw ApiException(
+                0,
+                "Cannot reach server at $cleanBase. Check internet connection or wait a few seconds if the server is waking up (${ex.javaClass.simpleName})."
+            )
         }
     }
 
@@ -211,12 +215,19 @@ class YazhApiClient(
     suspend fun uploadTaskEvidence(taskId: String, bytes: ByteArray, filename: String = "photo.jpg"): EvidenceUploadResponse =
         withContext(Dispatchers.IO) {
             val cleanBase = baseUrl.trimEnd('/')
+            val lower = filename.lowercase()
+            val mediaType = when {
+                lower.endsWith(".pdf") -> "application/pdf"
+                lower.endsWith(".png") -> "image/png"
+                lower.endsWith(".webp") -> "image/webp"
+                else -> "image/jpeg"
+            }.toMediaType()
             val body = MultipartBody.Builder()
                 .setType(MultipartBody.FORM)
                 .addFormDataPart(
                     "file",
                     filename,
-                    bytes.toRequestBody("image/jpeg".toMediaType()),
+                    bytes.toRequestBody(mediaType),
                 )
                 .build()
             val builder = Request.Builder().url("$cleanBase/api/v1/tasks/$taskId/evidence").post(body)

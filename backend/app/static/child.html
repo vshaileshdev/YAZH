@@ -345,6 +345,20 @@
       });
     }
 
+    async function refreshVoiceModeLabel() {
+      try {
+        const vs = await api('/api/v1/auth/voice-status', 'GET', null, false);
+        const modeTxt = vs.elevenlabs_tts_enabled
+          ? `ElevenLabs Active (${vs.active_mode})`
+          : 'Browser Speech Fallback (Local Buddy)';
+        window._voiceModeLabel = modeTxt;
+        const logEl = document.getElementById('voiceTesterLog');
+        if (logEl && !activeConversationId) {
+          logEl.textContent = `Voice mode: ${modeTxt}. Tap Talk (Mic) or type to speak.`;
+        }
+      } catch {}
+    }
+
     async function renderChildState() {
       const paired = !!childToken;
       document.getElementById('childPairBox').style.display = paired ? 'none' : 'flex';
@@ -354,7 +368,7 @@
       badge.className = paired ? 'status-chip ok' : 'status-chip warn';
       if (paired) {
         connectChildRealtime();
-        await Promise.all([childHeartbeat(false), loadChildTasks(), refreshChildGamification()]);
+        await Promise.all([childHeartbeat(false), loadChildTasks(), refreshChildGamification(), refreshVoiceModeLabel()]);
       }
     }
 
@@ -575,8 +589,8 @@
             ${qPrompt}
             ${optsHtml}
             ${canSubmit ? `<div class="row" style="margin-top:8px;">
-              <input id="ans-${t.id}" class="field" placeholder="${q ? 'Type or tap your quiz answer' : 'Write a short summary or attach a photo'}" />
-              <input id="file-${t.id}" class="field" type="file" accept="image/*" style="max-width:200px;padding-top:6px;" />
+              <input id="ans-${t.id}" class="field" placeholder="${q ? 'Type or tap your quiz answer' : 'Write a short summary or attach a photo/PDF'}" />
+              <input id="file-${t.id}" class="field" type="file" accept="image/*,application/pdf,.pdf" style="max-width:210px;padding-top:6px;" />
               <button class="btn btn--primary" onclick="childSubmit('${t.id}')">Submit</button>
             </div>` : ''}
           </div>`;
@@ -591,20 +605,21 @@
         const fileEl = document.getElementById(`file-${taskId}`);
         const hasFile = !!(fileEl && fileEl.files && fileEl.files[0]);
         if (!hasFile && !ans) {
-          return toast('Enter an answer/summary or attach a photo first.', 'err');
+          return toast('Enter an answer/summary or attach a photo/PDF first.', 'err');
         }
         if (hasFile) {
+          const pickedFile = fileEl.files[0];
           const fd = new FormData();
-          fd.append('file', fileEl.files[0]);
+          fd.append('file', pickedFile);
           const upRes = await fetch(`/api/v1/tasks/${taskId}/evidence`, {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${childToken}` },
             body: fd,
           });
-          if (!upRes.ok) throw new Error('Photo upload failed');
+          if (!upRes.ok) throw new Error('Evidence upload failed');
           const upData = await upRes.json();
           ans = upData.evidence_ref;
-          evidenceType = 'photo';
+          evidenceType = upData.evidence_type || (pickedFile.name.toLowerCase().endsWith('.pdf') ? 'pdf' : 'photo');
         }
         const res = await api(`/api/v1/tasks/${taskId}/submit`, 'POST', {
           client_uuid: crypto.randomUUID(),

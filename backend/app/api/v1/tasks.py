@@ -542,17 +542,38 @@ async def upload_task_evidence(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
     verify_child_or_parent_access(db, auth, task.child_id)
     raw = await file.read()
-    if not raw or len(raw) > 5 * 1024 * 1024:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File must be 1B to 5MB")
-    ext = Path(file.filename or "photo.jpg").suffix.lstrip(".") or "jpg"
+    if not raw or len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File must be 1B to 10MB")
+
+    raw_ext = (Path(file.filename or "").suffix.lstrip(".")).lower()
+    ctype = (file.content_type or "").lower()
+    if raw.startswith(b"%PDF") or raw_ext == "pdf" or ctype == "application/pdf":
+        ext = "pdf"
+        media_type = "application/pdf"
+    elif raw.startswith(b"\x89PNG") or raw_ext == "png" or ctype == "image/png":
+        ext = "png"
+        media_type = "image/png"
+    elif (len(raw) > 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP") or raw_ext == "webp" or ctype == "image/webp":
+        ext = "webp"
+        media_type = "image/webp"
+    else:
+        ext = "jpg"
+        media_type = "image/jpeg"
+
     object_key = encrypt_and_save_evidence(task.child_id, task.id, raw, ext=ext)
-    return {"evidence_ref": object_key, "encrypted": True}
+    return {
+        "evidence_ref": object_key,
+        "encrypted": True,
+        "evidence_type": "pdf" if ext == "pdf" else "photo",
+        "media_type": media_type,
+    }
 
 
 @router.get("/tasks/{task_id}/evidence/{object_key}")
 def download_task_evidence(
     task_id: UUID,
     object_key: str,
+    download: bool = False,
     auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
 ):
@@ -565,5 +586,25 @@ def download_task_evidence(
         raw = load_and_decrypt_evidence(clean_key)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence not found") from exc
-    media_type = "image/png" if ".png." in clean_key else "image/jpeg"
-    return Response(content=raw, media_type=media_type)
+
+    lower_key = clean_key.lower()
+    if ".pdf." in lower_key or raw.startswith(b"%PDF"):
+        media_type = "application/pdf"
+        ext = "pdf"
+    elif ".png." in lower_key or raw.startswith(b"\x89PNG"):
+        media_type = "image/png"
+        ext = "png"
+    elif ".webp." in lower_key or (len(raw) > 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"):
+        media_type = "image/webp"
+        ext = "webp"
+    else:
+        media_type = "image/jpeg"
+        ext = "jpg"
+
+    disp = "attachment" if download else "inline"
+    filename = f"evidence_{str(task_id)[:8]}.{ext}"
+    return Response(
+        content=raw,
+        media_type=media_type,
+        headers={"Content-Disposition": f'{disp}; filename="{filename}"'},
+    )

@@ -2,7 +2,7 @@ from datetime import datetime, time as dt_time, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
@@ -16,6 +16,7 @@ from app.core.config import get_settings
 from app.core.security import generate_pairing_code, utc_now
 from app.db.session import get_db
 from app.models import (
+    AuditLog,
     Child,
     Consent,
     Device,
@@ -268,6 +269,40 @@ def review_safety_event(
     log_audit(db, actor_id=parent.id, action="safety_event_reviewed", entity="safety_events", entity_id=event.id)
     db.commit()
     return {"id": str(event.id), "reviewed": True}
+
+
+@router.get("/{child_id}/audit-logs")
+def list_audit_logs(
+    child_id: UUID,
+    parent: User = Depends(require_parent),
+    db: Session = Depends(get_db),
+):
+    verify_parent_child_access(db, parent, child_id)
+    child_task_ids = [r[0] for r in db.query(Task.id).filter(Task.child_id == child_id).all()]
+    rows = (
+        db.query(AuditLog)
+        .filter(
+            or_(
+                AuditLog.entity_id == child_id,
+                AuditLog.entity_id.in_(child_task_ids) if child_task_ids else False,
+                AuditLog.actor_id == parent.id,
+            )
+        )
+        .order_by(AuditLog.created_at.desc())
+        .limit(40)
+        .all()
+    )
+    return [
+        {
+            "id": str(r.id),
+            "action": r.action,
+            "entity": r.entity,
+            "entity_id": str(r.entity_id) if r.entity_id else None,
+            "metadata": r.metadata_json,
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in rows
+    ]
 
 
 @router.post("/{child_id}/voice/session", response_model=VoiceSessionStartResponse)

@@ -79,15 +79,15 @@ def evaluate_task_submission_with_ai(
             "unsafe": True,
         }
 
-    # 1. Photo / Camera evidence evaluation (never fail open)
-    if task.verification_type == "photo" or evidence_type == "photo" or (evidence_ref and evidence_ref.endswith(".enc")):
+    # 1. Photo / PDF document evidence evaluation (never fail open)
+    if task.verification_type == "photo" or evidence_type in ("photo", "pdf") or (evidence_ref and evidence_ref.endswith(".enc")):
         try:
             if not evidence_ref or not evidence_ref.endswith(".enc"):
                 return {
                     "passed": False,
                     "status": "rejected",
                     "score": 0.0,
-                    "feedback": "Valid encrypted photo evidence is required.",
+                    "feedback": "Valid encrypted photo or PDF evidence is required.",
                     "verified_by": "photo_rule",
                     "unsafe": False,
                 }
@@ -98,26 +98,39 @@ def evaluate_task_submission_with_ai(
                     "passed": False,
                     "status": "rejected",
                     "score": 0.0,
-                    "feedback": "Photo evidence could not be loaded or decrypted.",
+                    "feedback": "Evidence file could not be loaded or decrypted.",
                     "verified_by": "photo_rule",
                     "unsafe": False,
                 }
 
-            # Real image header check (JPEG FF D8 / PNG 89 50)
-            if not img_bytes or len(img_bytes) <= 128 or not (
-                img_bytes.startswith(b"\xff\xd8") or img_bytes.startswith(b"\x89PNG")
-            ):
+            # PDF document proof -> route safely to parent review (cannot award points blindly)
+            if img_bytes and img_bytes.startswith(b"%PDF") and len(img_bytes) > 64:
+                return {
+                    "passed": False,
+                    "status": "inconclusive",
+                    "score": 0.0,
+                    "feedback": "PDF document uploaded and encrypted. Waiting for parent review.",
+                    "verified_by": "pdf_document_rule",
+                    "unsafe": False,
+                }
+
+            is_jpeg = bool(img_bytes and img_bytes.startswith(b"\xff\xd8"))
+            is_png = bool(img_bytes and img_bytes.startswith(b"\x89PNG"))
+            is_webp = bool(img_bytes and len(img_bytes) > 12 and img_bytes[:4] == b"RIFF" and img_bytes[8:12] == b"WEBP")
+
+            # Real image header check (JPEG / PNG / WebP)
+            if not img_bytes or len(img_bytes) <= 128 or not (is_jpeg or is_png or is_webp):
                 return {
                     "passed": False,
                     "status": "rejected",
                     "score": 0.0,
-                    "feedback": "Invalid or corrupt image evidence. Please upload a valid JPEG or PNG photo.",
+                    "feedback": "Invalid or corrupt file evidence. Please upload a valid JPEG, PNG, WebP photo or PDF document.",
                     "verified_by": "photo_rule",
                     "unsafe": False,
                 }
 
             b64 = base64.b64encode(img_bytes).decode("ascii")
-            mime = "image/png" if img_bytes.startswith(b"\x89PNG") else "image/jpeg"
+            mime = "image/png" if is_png else ("image/webp" if is_webp else "image/jpeg")
             vision_prompt = (
                 f"Task assigned to child: '{task.title}'. Description: '{task.description}'. "
                 f"Child note: '{answer_text}'. Inspect the image and decide if it plausibly shows "

@@ -225,6 +225,9 @@
               <button class="btn btn--primary" onclick="verifyMfaWeb()">Verify and Enable</button>
             </div>
             <div id="mfaSecretBox" class="muted"></div>
+            <hr class="rule-divider" />
+            <div class="section-label">Recent Activity &amp; Audit Logs</div>
+            <div id="parentAuditLogsBox" class="muted">No activity logs recorded yet.</div>
           </div>
         </div>
       </div>
@@ -373,6 +376,23 @@
       <p id="celebrateDesc" class="muted">Your hard work earned more screen-time rewards today.</p>
       <div class="coins-pill num" id="celebrateCoins">+20 pts earned</div>
       <button class="btn btn--primary" style="width:100%;" onclick="closeCelebrateModal()">Next Mission</button>
+    </div>
+  </div>
+
+  <div id="evidenceModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="evidenceModalTitle">
+    <div class="evidence-modal-card">
+      <div class="row" style="justify-content:space-between;">
+        <strong id="evidenceModalTitle">Encrypted Evidence Viewer</strong>
+        <div class="row">
+          <button type="button" id="evZoomOutBtn" class="btn" onclick="adjustEvidenceZoom(-0.25)">-</button>
+          <button type="button" id="evZoomResetBtn" class="btn" onclick="resetEvidenceZoom()">100%</button>
+          <button type="button" id="evZoomInBtn" class="btn" onclick="adjustEvidenceZoom(0.25)">+</button>
+          <a id="evidenceDownloadBtn" class="btn btn--primary" href="#" download="evidence">Download File</a>
+          <button type="button" class="btn" onclick="closeEvidenceModal()">Close</button>
+        </div>
+      </div>
+      <div id="evidenceStage" class="evidence-stage"></div>
+      <div id="evidenceMetaBar" class="muted"></div>
     </div>
   </div>
 
@@ -604,7 +624,7 @@
       const cid = selectedChildId();
       if (!cid) return;
       try {
-        const [ov, rules, apps, tasks, pending, alerts, report, members, gamif, leaderboard] = await Promise.all([
+        const [ov, rules, apps, tasks, pending, alerts, report, members, gamif, leaderboard, auditLogs] = await Promise.all([
           api(`/api/v1/children/${cid}/overview`),
           api(`/api/v1/children/${cid}/rules`),
           api(`/api/v1/children/${cid}/apps`),
@@ -615,6 +635,7 @@
           api(`/api/v1/children/${cid}/family-members`),
           api(`/api/v1/children/${cid}/gamification?week_offset=${parentWeekOffset}`),
           api(`/api/v1/children/${cid}/leaderboard`),
+          api(`/api/v1/children/${cid}/audit-logs`).catch(() => []),
         ]);
         document.getElementById('ovPoints').textContent = ov.points_balance;
         document.getElementById('ovTasks').textContent = `${ov.tasks_completed_today}/${ov.tasks_total_today}`;
@@ -653,12 +674,14 @@
         const pendBox = document.getElementById('pendingSubsBox');
         pendBox.innerHTML = pending.length ? '<div class="section-label">Pending parent approvals</div>' : '';
         pending.forEach(s => {
-          const isPhoto = s.evidence_type === 'photo' && s.evidence_ref.endsWith('.enc');
+          const hasEncProof = !!(s.evidence_ref && s.evidence_ref.endsWith('.enc'));
+          const isPdf = hasEncProof && (s.evidence_type === 'pdf' || s.evidence_ref.toLowerCase().includes('.pdf.'));
+          const btnLabel = isPdf ? 'View &amp; Download PDF' : 'View &amp; Zoom Proof';
           pendBox.innerHTML += `<div class="list-row">
             <div>
               <strong>${esc(s.task_title)}</strong> (+${s.points} pts)
               <div class="muted">${esc(s.evidence_type)}: ${esc(s.evidence_ref)}</div>
-              ${isPhoto ? `<button class="btn" style="margin-top:6px;" data-task="${esc(s.task_id)}" data-key="${esc(s.evidence_ref)}" data-box="prev-${esc(s.submission_id)}" onclick="previewPhotoEl(this)">Decrypt Photo</button><div id="prev-${esc(s.submission_id)}"></div>` : ''}
+              ${hasEncProof ? `<div class="row" style="margin-top:6px;"><button class="btn" data-task="${esc(s.task_id)}" data-key="${esc(s.evidence_ref)}" data-type="${esc(s.evidence_type)}" data-title="${esc(s.task_title)}" onclick="openEvidenceEl(this)">${btnLabel}</button><button class="btn" data-task="${esc(s.task_id)}" data-key="${esc(s.evidence_ref)}" onclick="downloadEvidenceEl(this)">Download</button></div><div id="prev-${esc(s.submission_id)}"></div>` : ''}
             </div>
             <div class="row">
               <button class="btn btn--success" onclick="decideSub('${esc(s.submission_id)}','approved')">Approve</button>
@@ -710,6 +733,12 @@
         document.getElementById('familyMembersBox').innerHTML = members.length
           ? 'Guardians: ' + members.map(m => `${esc(m.display_name)} (${esc(m.permission_level)})`).join(', ')
           : 'No additional guardians linked yet.';
+        const auditBox = document.getElementById('parentAuditLogsBox');
+        if (auditBox) {
+          auditBox.innerHTML = Array.isArray(auditLogs) && auditLogs.length
+            ? auditLogs.slice(0, 15).map(l => `<div class="list-row"><div><strong>${esc(l.action)}</strong> <span class="muted">(${esc(l.entity)})</span></div><span class="muted">${esc((l.created_at || '').slice(0, 19).replace('T', ' '))}</span></div>`).join('')
+            : '<div class="muted">No activity logs recorded yet.</div>';
+        }
       } catch (e) { toast(e.message); }
     }
 
@@ -766,15 +795,98 @@
       } catch (e) { toast(e.message); }
     }
 
-    async function previewPhoto(taskId, key, boxId) {
+    let evidenceBlobUrl = '';
+    let evidenceZoom = 1;
+
+    function openEvidenceEl(btn) {
+      return openEvidenceModal(
+        btn.getAttribute('data-task'),
+        btn.getAttribute('data-key'),
+        btn.getAttribute('data-type') || '',
+        btn.getAttribute('data-title') || 'Task Evidence',
+      );
+    }
+
+    function adjustEvidenceZoom(delta) {
+      evidenceZoom = Math.min(3.5, Math.max(0.5, Number((evidenceZoom + delta).toFixed(2))));
+      const img = document.getElementById('evidenceZoomImg');
+      if (img) img.style.transform = `scale(${evidenceZoom})`;
+      document.getElementById('evZoomResetBtn').textContent = `${Math.round(evidenceZoom * 100)}%`;
+    }
+
+    function resetEvidenceZoom() {
+      evidenceZoom = 1;
+      const img = document.getElementById('evidenceZoomImg');
+      if (img) img.style.transform = 'scale(1)';
+      document.getElementById('evZoomResetBtn').textContent = '100%';
+    }
+
+    function closeEvidenceModal() {
+      document.getElementById('evidenceModal').classList.remove('open');
+      document.getElementById('evidenceStage').innerHTML = '';
+      if (evidenceBlobUrl) {
+        URL.revokeObjectURL(evidenceBlobUrl);
+        evidenceBlobUrl = '';
+      }
+    }
+
+    async function fetchDecryptedEvidence(taskId, key, forceDownload = false) {
+      const q = forceDownload ? '?download=1' : '';
+      const res = await fetch(`/api/v1/tasks/${encodeURIComponent(taskId)}/evidence/${encodeURIComponent(key)}${q}`, {
+        headers: { 'Authorization': `Bearer ${parentToken}` }
+      });
+      if (!res.ok) throw new Error(`Failed to decrypt evidence (${res.status})`);
+      const blob = await res.blob();
+      const ctype = (res.headers.get('content-type') || blob.type || '').toLowerCase();
+      return { blob, ctype };
+    }
+
+    async function downloadEvidenceEl(btn) {
       try {
-        const res = await fetch(`/api/v1/tasks/${taskId}/evidence/${key}`, {
-          headers: { 'Authorization': `Bearer ${parentToken}` }
-        });
-        if (!res.ok) throw new Error('Failed to decrypt photo');
-        const blob = await res.blob();
+        const taskId = btn.getAttribute('data-task');
+        const key = btn.getAttribute('data-key');
+        const { blob, ctype } = await fetchDecryptedEvidence(taskId, key, true);
         const url = URL.createObjectURL(blob);
-        document.getElementById(boxId).innerHTML = `<img class="proof-img" src="${url}" alt="Decrypted chore proof" />`;
+        const ext = ctype.includes('pdf') ? 'pdf' : (ctype.includes('png') ? 'png' : (ctype.includes('webp') ? 'webp' : 'jpg'));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `evidence_${String(taskId).slice(0, 8)}.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        toast('Evidence downloaded');
+      } catch (e) { toast(e.message); }
+    }
+
+    async function openEvidenceModal(taskId, key, evType = '', title = 'Task Evidence') {
+      try {
+        const { blob, ctype } = await fetchDecryptedEvidence(taskId, key, false);
+        if (evidenceBlobUrl) URL.revokeObjectURL(evidenceBlobUrl);
+        evidenceBlobUrl = URL.createObjectURL(blob);
+        evidenceZoom = 1;
+        const isPdf = ctype.includes('pdf') || evType === 'pdf' || String(key).toLowerCase().includes('.pdf.');
+        const ext = isPdf ? 'pdf' : (ctype.includes('png') ? 'png' : (ctype.includes('webp') ? 'webp' : 'jpg'));
+        document.getElementById('evidenceModalTitle').textContent = `${title} (${isPdf ? 'PDF Document' : 'Decrypted Photo'})`;
+        const dlBtn = document.getElementById('evidenceDownloadBtn');
+        dlBtn.href = evidenceBlobUrl;
+        dlBtn.download = `evidence_${String(taskId).slice(0, 8)}.${ext}`;
+
+        const showZoom = !isPdf;
+        document.getElementById('evZoomOutBtn').style.display = showZoom ? '' : 'none';
+        document.getElementById('evZoomResetBtn').style.display = showZoom ? '' : 'none';
+        document.getElementById('evZoomInBtn').style.display = showZoom ? '' : 'none';
+        document.getElementById('evZoomResetBtn').textContent = '100%';
+
+        const stage = document.getElementById('evidenceStage');
+        if (isPdf) {
+          stage.innerHTML = `<iframe class="evidence-pdf-frame" src="${evidenceBlobUrl}" title="Decrypted PDF Evidence"></iframe>`;
+          document.getElementById('evidenceMetaBar').textContent = `Decrypted in memory (${Math.max(1, Math.round(blob.size / 1024))} KB PDF). Use Download File if embedded PDF preview is blocked by your browser.`;
+        } else {
+          stage.innerHTML = `<img id="evidenceZoomImg" class="evidence-zoom-img" src="${evidenceBlobUrl}" alt="Decrypted evidence proof" />`;
+          document.getElementById('evidenceMetaBar').textContent = `Use + / - to zoom in/out (${Math.max(1, Math.round(blob.size / 1024))} KB ${ext.toUpperCase()}).`;
+        }
+        document.getElementById('evidenceModal').classList.add('open');
       } catch (e) { toast(e.message); }
     }
 
@@ -1009,6 +1121,20 @@
       });
     }
 
+    async function refreshVoiceModeLabel() {
+      try {
+        const vs = await api('/api/v1/auth/voice-status', 'GET', null, false);
+        const modeTxt = vs.elevenlabs_tts_enabled
+          ? `ElevenLabs Active (${vs.active_mode})`
+          : 'Browser Speech Fallback (Local Buddy)';
+        window._voiceModeLabel = modeTxt;
+        const logEl = document.getElementById('voiceTesterLog');
+        if (logEl && !activeConversationId) {
+          logEl.textContent = `Voice mode: ${modeTxt}. Tap Talk (Mic) or type to speak.`;
+        }
+      } catch {}
+    }
+
     async function renderChildState() {
       const paired = !!childToken;
       document.getElementById('childPairBox').style.display = paired ? 'none' : 'flex';
@@ -1018,7 +1144,7 @@
       badge.className = paired ? 'status-chip ok' : 'status-chip warn';
       if (paired) {
         connectChildRealtime();
-        await Promise.all([childHeartbeat(false), loadChildTasks(), refreshChildGamification()]);
+        await Promise.all([childHeartbeat(false), loadChildTasks(), refreshChildGamification(), refreshVoiceModeLabel()]);
       }
     }
 
@@ -1199,7 +1325,7 @@
     }
 
     function previewPhotoEl(btn) {
-      return previewPhoto(btn.getAttribute('data-task'), btn.getAttribute('data-key'), btn.getAttribute('data-box'));
+      return openEvidenceEl(btn);
     }
 
     async function loadChildTasks() {
@@ -1224,8 +1350,8 @@
             ${qPrompt}
             ${optsHtml}
             ${canSubmit ? `<div class="row" style="margin-top:8px;">
-              <input id="ans-${esc(t.id)}" class="field" placeholder="Answer or proof note" />
-              <input id="file-${esc(t.id)}" class="field" type="file" accept="image/*" style="max-width:200px;padding-top:6px;" />
+              <input id="ans-${esc(t.id)}" class="field" placeholder="Answer, summary, or attach photo/PDF" />
+              <input id="file-${esc(t.id)}" class="field" type="file" accept="image/*,application/pdf,.pdf" style="max-width:210px;padding-top:6px;" />
               <button class="btn btn--primary" onclick="childSubmit('${esc(t.id)}')">Submit</button>
             </div>` : ''}
           </div>`;
@@ -1240,20 +1366,21 @@
         const fileEl = document.getElementById(`file-${taskId}`);
         const hasFile = !!(fileEl && fileEl.files && fileEl.files[0]);
         if (!hasFile && !ans) {
-          return toast('Enter an answer/summary or attach a photo first.', 'err');
+          return toast('Enter an answer/summary or attach a photo/PDF first.', 'err');
         }
         if (hasFile) {
+          const pickedFile = fileEl.files[0];
           const fd = new FormData();
-          fd.append('file', fileEl.files[0]);
+          fd.append('file', pickedFile);
           const upRes = await fetch(`/api/v1/tasks/${taskId}/evidence`, {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${childToken}` },
             body: fd,
           });
-          if (!upRes.ok) throw new Error('Photo upload failed');
+          if (!upRes.ok) throw new Error('Evidence upload failed');
           const upData = await upRes.json();
           ans = upData.evidence_ref;
-          evidenceType = 'photo';
+          evidenceType = upData.evidence_type || (pickedFile.name.toLowerCase().endsWith('.pdf') ? 'pdf' : 'photo');
         }
         const res = await api(`/api/v1/tasks/${taskId}/submit`, 'POST', {
           client_uuid: crypto.randomUUID(),

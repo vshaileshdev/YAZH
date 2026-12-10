@@ -350,3 +350,72 @@ def test_elevenlabs_tts_and_voice_status_with_fallback(monkeypatch):
     assert turn_fb.status_code == 200
     assert turn_fb.json()["voice_provider"] == "local_browser_speech"
     assert turn_fb.json()["audio_base64"] is None
+
+
+def test_pdf_and_webp_evidence_upload_view_download_and_audit_logs():
+    p_headers, c_headers, child_id = _setup_parent_child()
+    task_id = client.post(
+        f"/api/v1/children/{child_id}/tasks",
+        headers=p_headers,
+        json={"title": "Upload Math Worksheet PDF", "category": "learning", "verification_type": "photo", "points": 20},
+    ).json()["id"]
+
+    pdf_bytes = b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n" + (b"% worksheet content\n" * 6) + b"%%EOF\n"
+    up_pdf = client.post(
+        f"/api/v1/tasks/{task_id}/evidence",
+        headers=c_headers,
+        files={"file": ("homework.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert up_pdf.status_code == 200
+    up_data = up_pdf.json()
+    assert up_data["evidence_type"] == "pdf"
+    assert up_data["media_type"] == "application/pdf"
+    pdf_key = up_data["evidence_ref"]
+    assert pdf_key.endswith(".pdf.enc")
+
+    sub = client.post(
+        f"/api/v1/tasks/{task_id}/submit",
+        headers=c_headers,
+        json={"client_uuid": "pdf-ev-1", "evidence_type": "pdf", "evidence_ref": pdf_key},
+    )
+    assert sub.status_code == 200
+    assert sub.json()["parent_decision"] == "pending"
+    assert sub.json()["points_awarded"] == 0
+    assert "PDF document uploaded" in sub.json()["ai_feedback"]
+
+    # Inline view returns application/pdf
+    inline_res = client.get(f"/api/v1/tasks/{task_id}/evidence/{pdf_key}", headers=p_headers)
+    assert inline_res.status_code == 200
+    assert inline_res.headers["content-type"].startswith("application/pdf")
+    assert "inline;" in inline_res.headers.get("content-disposition", "")
+    assert inline_res.content.startswith(b"%PDF-1.4")
+
+    # Download query sets attachment Content-Disposition
+    dl_res = client.get(f"/api/v1/tasks/{task_id}/evidence/{pdf_key}?download=1", headers=p_headers)
+    assert dl_res.status_code == 200
+    assert "attachment;" in dl_res.headers.get("content-disposition", "")
+    assert ".pdf" in dl_res.headers.get("content-disposition", "")
+
+    # WebP image evidence returns image/webp
+    webp_task_id = client.post(
+        f"/api/v1/children/{child_id}/tasks",
+        headers=p_headers,
+        json={"title": "Upload Desk Photo", "category": "chore", "verification_type": "photo", "points": 10},
+    ).json()["id"]
+    webp_bytes = b"RIFF\x24\x00\x00\x00WEBPVP8 " + (b"\x00" * 160)
+    up_webp = client.post(
+        f"/api/v1/tasks/{webp_task_id}/evidence",
+        headers=c_headers,
+        files={"file": ("desk.webp", webp_bytes, "image/webp")},
+    )
+    assert up_webp.status_code == 200
+    assert up_webp.json()["media_type"] == "image/webp"
+
+    # Audit logs endpoint accessible to parent, denied to child
+    logs_res = client.get(f"/api/v1/children/{child_id}/audit-logs", headers=p_headers)
+    assert logs_res.status_code == 200
+    actions = {item["action"] for item in logs_res.json()}
+    assert "child_created" in actions
+
+    child_forbidden = client.get(f"/api/v1/children/{child_id}/audit-logs", headers=c_headers)
+    assert child_forbidden.status_code == 403
