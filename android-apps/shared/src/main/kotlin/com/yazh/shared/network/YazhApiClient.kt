@@ -8,8 +8,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -22,14 +24,18 @@ class ApiException(val statusCode: Int, message: String) : Exception(message)
 class YazhApiClient(
     var baseUrl: String = "https://yazh-web-api.onrender.com",
     private val accessTokenProvider: () -> String? = { null },
+    private val refreshTokenProvider: (() -> String?)? = null,
+    private val onTokensRefreshed: ((TokenPairResponse) -> Unit)? = null,
 ) {
     val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
 
+    private val refreshLock = Any()
+
     private val client = OkHttpClient.Builder()
-        .connectTimeout(25, TimeUnit.SECONDS)
+        .connectTimeout(45, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
@@ -55,6 +61,36 @@ class YazhApiClient(
         }
     }
 
+    private fun tryRefreshAccessTokenSync(failedToken: String?): Boolean {
+        val refreshProv = refreshTokenProvider ?: return false
+        synchronized(refreshLock) {
+            val currentAccess = accessTokenProvider()
+            if (!currentAccess.isNullOrBlank() && currentAccess != failedToken) {
+                return true
+            }
+            val rTok = refreshProv()?.takeIf { it.isNotBlank() } ?: return false
+            val cleanBase = baseUrl.trimEnd('/')
+            val payload = buildJsonObject { put("refresh_token", rTok) }.toString()
+            val req = Request.Builder()
+                .url("$cleanBase/api/v1/auth/refresh")
+                .post(payload.toRequestBody(jsonMediaType))
+                .build()
+            return runCatching {
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use false
+                    val body = resp.body?.string().orEmpty()
+                    val pair = json.decodeFromString<TokenPairResponse>(body)
+                    onTokensRefreshed?.invoke(pair)
+                    true
+                }
+            }.getOrDefault(false)
+        }
+    }
+
+    suspend fun ensureFreshAccessToken(): Boolean = withContext(Dispatchers.IO) {
+        tryRefreshAccessTokenSync(accessTokenProvider())
+    }
+
     private suspend fun execute(
         method: String,
         path: String,
@@ -62,22 +98,37 @@ class YazhApiClient(
         authenticated: Boolean = true,
     ): String = withContext(Dispatchers.IO) {
         val cleanBase = baseUrl.trimEnd('/')
-        val builder = Request.Builder().url("$cleanBase$path")
-        if (authenticated) {
-            accessTokenProvider()?.let { token ->
+        fun buildCall(token: String?): Request {
+            val builder = Request.Builder().url("$cleanBase$path")
+            if (authenticated && !token.isNullOrBlank()) {
                 builder.addHeader("Authorization", "Bearer $token")
             }
+            val reqBody = bodyJson?.toRequestBody(jsonMediaType)
+            when (method) {
+                "GET" -> builder.get()
+                "POST" -> builder.post(reqBody ?: "{}".toRequestBody(jsonMediaType))
+                "PUT" -> builder.put(reqBody ?: "{}".toRequestBody(jsonMediaType))
+                "DELETE" -> builder.delete(reqBody)
+            }
+            return builder.build()
         }
-        val reqBody = bodyJson?.toRequestBody(jsonMediaType)
-        when (method) {
-            "GET" -> builder.get()
-            "POST" -> builder.post(reqBody ?: "{}".toRequestBody(jsonMediaType))
-            "PUT" -> builder.put(reqBody ?: "{}".toRequestBody(jsonMediaType))
-            "DELETE" -> builder.delete(reqBody)
-        }
+
+        val usedToken = if (authenticated) accessTokenProvider() else null
         try {
-            client.newCall(builder.build()).execute().use { resp ->
+            client.newCall(buildCall(usedToken)).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
+                if (resp.code == 401 && authenticated && path != "/api/v1/auth/refresh") {
+                    if (tryRefreshAccessTokenSync(usedToken)) {
+                        val freshToken = accessTokenProvider()
+                        client.newCall(buildCall(freshToken)).execute().use { retryResp ->
+                            val retryRaw = retryResp.body?.string().orEmpty()
+                            if (!retryResp.isSuccessful) {
+                                throw ApiException(retryResp.code, cleanErrorMessage(retryResp.code, retryRaw))
+                            }
+                            return@withContext retryRaw
+                        }
+                    }
+                }
                 if (!resp.isSuccessful) {
                     throw ApiException(resp.code, cleanErrorMessage(resp.code, raw))
                 }

@@ -92,7 +92,15 @@ class ChildSessionStore(context: Context) {
         }
     }
 
-    fun createApiClient(): YazhApiClient = YazhApiClient(baseUrl = baseUrl) { accessToken }
+    fun createApiClient(): YazhApiClient = YazhApiClient(
+        baseUrl = baseUrl,
+        accessTokenProvider = { accessToken },
+        refreshTokenProvider = { refreshToken },
+        onTokensRefreshed = { pair ->
+            accessToken = pair.accessToken
+            refreshToken = pair.refreshToken
+        },
+    )
 
     companion object {
         val clock = MonotonicServerClock()

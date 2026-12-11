@@ -80,6 +80,15 @@ class AppMonitorService : Service() {
                         .addHeader("Authorization", "Bearer $token")
                         .build()
                     sseClient.newCall(req).execute().use { resp ->
+                        if (resp.code == 401) {
+                            store.createApiClient().ensureFreshAccessToken()
+                            delay(2000L)
+                            return@use
+                        }
+                        if (!resp.isSuccessful) {
+                            delay(5000L)
+                            return@use
+                        }
                         val source = resp.body?.source()
                         while (isActive && source != null && !source.exhausted()) {
                             val line = source.readUtf8Line() ?: break
@@ -147,6 +156,7 @@ class AppMonitorService : Service() {
             )
         )
         store.saveHeartbeatPolicy(resp)
+        sendBroadcast(Intent(ACTION_POLICY_UPDATED).setPackage(packageName))
         if (tamper) {
             store.tamperPendingReport = false
             store.tamperReason = ""
@@ -214,7 +224,8 @@ class AppMonitorService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        const val ACTION_POLICY_UPDATED = "com.yazh.child.POLICY_UPDATED"
         private const val NOTIFICATION_ID = 1001
-        private const val HEARTBEAT_INTERVAL_MS = 15_000L
+        private const val HEARTBEAT_INTERVAL_MS = 10_000L
     }
 }

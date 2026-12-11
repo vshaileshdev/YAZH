@@ -4,8 +4,10 @@ import android.Manifest
 import android.app.Activity
 import android.app.AppOpsManager
 import android.app.admin.DevicePolicyManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -71,6 +73,7 @@ import com.yazh.child.data.ChildSessionStore
 import com.yazh.child.data.SyncQueueEntity
 import com.yazh.child.sync.SyncQueueWorker
 import com.yazh.shared.model.*
+import com.yazh.shared.network.ApiException
 import com.yazh.shared.ui.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -207,6 +210,7 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
     var voiceStateLabel by remember { mutableStateOf("Ready") }
     var lastVoiceAudioB64 by remember { mutableStateOf<String?>(null) }
     var lastVoiceReplyText by remember { mutableStateOf<String?>(null) }
+    var forceLockedState by remember { mutableStateOf(store.forceLocked) }
 
     fun showNotice(msg: String, isError: Boolean = false) {
         statusMessage = msg
@@ -256,47 +260,67 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
         }
     }
 
-    suspend fun refreshChildState() {
+    suspend fun refreshChildState(silent: Boolean = false) {
         val childId = store.childId ?: return
-        isLoading = true
+        if (!silent) isLoading = true
         val api = store.createApiClient()
         runCatching {
-            tasks = api.listTasks(childId)
-            ledger = api.getPointsLedger(childId)
-            gamification = runCatching { api.getGamification(childId, weekOffset) }.getOrNull()
-            leaderboard = runCatching { api.getLeaderboard(childId) }.getOrNull() ?: emptyList()
-            val bundle = api.getOfflineBundle(childId)
-            store.saveOfflineBundle(bundle)
             val hb = api.heartbeat(
                 DeviceHeartbeatRequest(isDeviceOwner = ChildDeviceAdminReceiver.isDeviceOwner(activity))
             )
             store.saveHeartbeatPolicy(hb)
+            forceLockedState = hb.forceLocked
             activeGrants = hb.activeGrants
-        }.onFailure {
-            val cached = store.getCachedOfflineBundle()
-            if (cached != null && tasks.isEmpty()) {
-                tasks = cached.tasks.map {
-                    TaskDto(
-                        id = it.id,
-                        childId = cached.childId,
-                        title = it.title,
-                        description = it.description,
-                        category = it.category,
-                        verificationType = it.verificationType,
-                        points = it.points,
-                        source = "cached",
-                        status = "approved",
-                        dueDate = "today",
-                        questions = it.questions.map { q ->
-                            QuizQuestionPublic(q.id, q.prompt, q.options, q.difficulty)
-                        },
-                    )
+
+            tasks = api.listTasks(childId)
+            ledger = runCatching { api.getPointsLedger(childId) }.getOrDefault(ledger)
+            gamification = runCatching { api.getGamification(childId, weekOffset) }.getOrNull() ?: gamification
+            leaderboard = runCatching { api.getLeaderboard(childId) }.getOrNull() ?: leaderboard
+            runCatching { api.getOfflineBundle(childId) }.onSuccess { bundle ->
+                store.saveOfflineBundle(bundle)
+            }
+            if (statusIsError) {
+                statusMessage = ""
+                statusIsError = false
+            }
+        }.onFailure { ex ->
+            val apiEx = ex as? ApiException
+            when {
+                apiEx != null && apiEx.statusCode == 401 -> {
+                    showNotice("Session expired. Please unpair and re-pair this child phone.", isError = true)
+                }
+                apiEx != null && apiEx.statusCode >= 400 -> {
+                    showNotice("Server error (${apiEx.statusCode}): ${apiEx.message}", isError = true)
+                }
+                else -> {
+                    val cached = store.getCachedOfflineBundle()
+                    if (cached != null && tasks.isEmpty()) {
+                        tasks = cached.tasks.map {
+                            TaskDto(
+                                id = it.id,
+                                childId = cached.childId,
+                                title = it.title,
+                                description = it.description,
+                                category = it.category,
+                                verificationType = it.verificationType,
+                                points = it.points,
+                                source = "cached",
+                                status = "approved",
+                                dueDate = "today",
+                                questions = it.questions.map { q ->
+                                    QuizQuestionPublic(q.id, q.prompt, q.options, q.difficulty)
+                                },
+                            )
+                        }
+                    }
+                    if (!silent || statusMessage.isBlank()) {
+                        showNotice(ex.message ?: "Cannot reach server at ${store.baseUrl}", isError = true)
+                    }
                 }
             }
-            showNotice("Offline mode active", isError = true)
         }
         pendingSyncCount = ChildDatabase.get(activity).syncQueueDao().getDrainable().size
-        isLoading = false
+        if (!silent) isLoading = false
     }
 
     lateinit var launchVoiceMic: () -> Unit
@@ -421,6 +445,29 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
         }
     }
 
+    DisposableEffect(pairedChildId) {
+        if (pairedChildId == null) {
+            onDispose { }
+        } else {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    forceLockedState = store.forceLocked
+                    activeGrants = store.getCachedGrants()
+                    scope.launch { refreshChildState(silent = true) }
+                }
+            }
+            ContextCompat.registerReceiver(
+                activity,
+                receiver,
+                IntentFilter(AppMonitorService.ACTION_POLICY_UPDATED),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            onDispose {
+                runCatching { activity.unregisterReceiver(receiver) }
+            }
+        }
+    }
+
     LaunchedEffect(pairedChildId) {
         if (pairedChildId != null) {
             activity.startProtectionService()
@@ -433,6 +480,10 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
                     ai.fallbackProvider == "openrouter" -> "OpenRouter AI"
                     else -> "Offline Helper"
                 }
+            }
+            while (true) {
+                delay(10_000L)
+                refreshChildState(silent = true)
             }
         }
     }
@@ -658,16 +709,17 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
                             )
                         }
                     }
-                    if (store.forceLocked) {
+                    if (forceLockedState) {
                         Text(
-                            "Paused by parent right now",
+                            "Device frozen by parent — restricted apps & unlocks are paused",
                             color = SqueezeTokens.Danger,
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SqueezePrimaryButton(
-                            text = "Allow 10m",
+                            text = if (forceLockedState) "Frozen" else "Allow 10m",
+                            enabled = !forceLockedState,
                             modifier = Modifier.weight(1f),
                             onClick = {
                                 scope.launch {
