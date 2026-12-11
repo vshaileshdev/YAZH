@@ -115,7 +115,11 @@ def _fallback_plan(
     return [
         {
             "title": f"Adaptive Level-{diff} Challenge ({interest.title()})",
-            "description": f"{obj}{goal_note}",
+            "description": (
+                f"{obj}{goal_note}\n"
+                f"Instructions: 1. Read the problem carefully. 2. Choose or type your answer. 3. Ask AI Buddy for a hint if stuck.\n"
+                f"Difficulty: Level {diff}/3 | Est. Time: 10 mins | Evidence: Quiz answer"
+            ),
             "category": "learning",
             "verification_type": "auto",
             "points": 15 + (diff - 1) * 5,
@@ -131,7 +135,11 @@ def _fallback_plan(
         },
         {
             "title": f"{read_mins}-Minute Focused Reading ({interest.title()})",
-            "description": f"Objective: Read about {interest} for {read_mins} minutes and summarize 2 key facts.{goal_note}",
+            "description": (
+                f"Objective: Read about {interest} for {read_mins} minutes and summarize 2 key facts.{goal_note}\n"
+                f"Instructions: 1. Start the reading timer. 2. Read quietly without switching apps. 3. Write a 2-sentence summary.\n"
+                f"Difficulty: Level {diff}/3 | Est. Time: {read_mins} mins | Evidence: Timer + short summary"
+            ),
             "category": "reading",
             "verification_type": "timer",
             "points": 20,
@@ -139,7 +147,11 @@ def _fallback_plan(
         },
         {
             "title": "Active Movement & Reset Break",
-            "description": "Objective: Record at least 500 steps or 5 minutes of healthy physical movement.",
+            "description": (
+                "Objective: Record at least 500 steps or 5 minutes of healthy physical movement.\n"
+                "Instructions: 1. Stand up and stretch or walk around. 2. Sync your step count or describe your activity.\n"
+                "Difficulty: Easy | Est. Time: 5 mins | Evidence: Step sensor or activity note"
+            ),
             "category": "exercise",
             "verification_type": "sensor",
             "points": 15,
@@ -167,18 +179,21 @@ def _try_llm_plan(
         f"Design 3 child-safe, age-appropriate daily tasks for a {age}-year-old student "
         f"(grade: {child.grade or 'general'}, subjects/interests: {subjects}, adaptive quiz difficulty: {adaptive_diff}/3). "
         f"{perf_note}{goal_note}"
-        "Every description must start with 'Objective: <measurable learning objective>' and stay supportive and safe. "
+        "Every description must use this clean multi-line format:\n"
+        "Objective: <measurable learning objective>\n"
+        "Instructions: <numbered 1-2-3 steps for the child>\n"
+        "Difficulty: <Easy|Medium|Challenge> | Est. Time: <5-25> mins | Evidence: <what to submit>\n"
         "Return STRICT JSON array of 3 objects with keys: "
         "title, description, category (learning|reading|exercise|chore), "
         "verification_type (auto|timer|sensor|parent), points (10-30), "
-        "questions (for 'auto' tasks, 1 item with {prompt, options (4 choices), correct_answer, hint (without spoiling answer), difficulty (1-3)})."
+        "questions (Task 1 MUST use verification_type='auto' with 1 item {prompt, options (4 choices), correct_answer, hint (without spoiling answer), difficulty (1-3)}; tasks 2-3 use empty [])."
     )
     raw = call_llm_chat(
         [
             {"role": "system", "content": "You are an educational curriculum designer creating safe, measurable tasks for children."},
             {"role": "user", "content": prompt},
         ],
-        max_tokens=650,
+        max_tokens=900,
         temperature=0.45,
         use_cache=False,
     )
@@ -204,6 +219,12 @@ def generate_daily_plan(
     adaptive_diff = max(1, min(3, difficulty_override)) if difficulty_override else computed_diff
     ctx = _collect_learning_context(db, child)
 
+    fallback_items = _fallback_plan(
+        child,
+        adaptive_diff=adaptive_diff,
+        learning_goal=learning_goal,
+        focus_subjects=focus_subjects,
+    )
     plan_items = _try_llm_plan(
         child,
         adaptive_diff=adaptive_diff,
@@ -211,12 +232,18 @@ def generate_daily_plan(
         ctx=ctx,
         learning_goal=learning_goal,
         focus_subjects=focus_subjects,
-    ) or _fallback_plan(
-        child,
-        adaptive_diff=adaptive_diff,
-        learning_goal=learning_goal,
-        focus_subjects=focus_subjects,
-    )
+    ) or list(fallback_items)
+
+    if not any(
+        it.get("verification_type") == "auto"
+        and isinstance(it.get("questions"), list)
+        and len(it["questions"]) > 0
+        for it in plan_items
+    ):
+        plan_items = [fallback_items[0]] + list(plan_items[:2])
+    while len(plan_items) < 3 and len(plan_items) < len(fallback_items):
+        plan_items.append(fallback_items[len(plan_items)])
+    plan_items = plan_items[:3]
 
     target_date = due or utc_now().date()
     created: list[Task] = []

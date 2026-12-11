@@ -506,3 +506,112 @@ def test_ai_status_endpoint_and_gemini_key_resolution(monkeypatch):
     assert body["fallback_configured"] is True
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     get_settings.cache_clear()
+
+
+def test_old_evidence_decrypts_after_key_rotation_and_token_refresh(monkeypatch):
+    from cryptography.fernet import Fernet
+
+    old_key = Fernet.generate_key().decode("ascii")
+    new_key = Fernet.generate_key().decode("ascii")
+    monkeypatch.setenv("MEDIA_ENCRYPTION_KEY", old_key)
+    monkeypatch.delenv("LEGACY_MEDIA_ENCRYPTION_KEYS", raising=False)
+    get_settings.cache_clear()
+
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={"email": "retention@example.com", "password": "StrongPassword123!", "display_name": "RetentionParent"},
+    )
+    assert reg.status_code == 201
+    refresh_tok = reg.json()["refresh_token"]
+    p_headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+
+    child_id = client.post(
+        "/api/v1/children",
+        headers=p_headers,
+        json={"display_name": "Aru", "birth_year": 2014, "grade": "6", "interests": ["science"]},
+    ).json()["id"]
+    code = client.post(f"/api/v1/children/{child_id}/pairing-code", headers=p_headers).json()["code"]
+    pair = client.post("/api/v1/auth/pair-device", json={"code": code, "device_name": "AruPhone"})
+    assert pair.status_code == 200
+    c_headers = {"Authorization": f"Bearer {pair.json()['access_token']}"}
+
+    task_id = client.post(
+        f"/api/v1/children/{child_id}/tasks",
+        headers=p_headers,
+        json={"title": "Science Diagram", "category": "science", "verification_type": "photo", "points": 25},
+    ).json()["id"]
+
+    raw_png = b"\x89PNG\r\n\x1a\n" + (b"HISTORICAL_EVIDENCE_PHOTO_" * 10)
+    up = client.post(
+        f"/api/v1/tasks/{task_id}/evidence",
+        headers=c_headers,
+        files={"file": ("diagram.png", raw_png, "image/png")},
+    )
+    assert up.status_code == 200
+    obj_key = up.json()["evidence_ref"]
+
+    # Simulate rotation to a new primary MEDIA_ENCRYPTION_KEY with old_key in LEGACY_MEDIA_ENCRYPTION_KEYS
+    monkeypatch.setenv("MEDIA_ENCRYPTION_KEY", new_key)
+    monkeypatch.setenv("LEGACY_MEDIA_ENCRYPTION_KEYS", old_key)
+    get_settings.cache_clear()
+
+    # Simulate session expiry + transparent refresh token renewal
+    refreshed = client.post("/api/v1/auth/refresh", json={"refresh_token": refresh_tok})
+    assert refreshed.status_code == 200
+    new_headers = {"Authorization": f"Bearer {refreshed.json()['access_token']}"}
+
+    dl = client.get(f"/api/v1/tasks/{task_id}/evidence/{obj_key}", headers=new_headers)
+    assert dl.status_code == 200
+    assert dl.content == raw_png
+
+    monkeypatch.delenv("MEDIA_ENCRYPTION_KEY", raising=False)
+    monkeypatch.delenv("LEGACY_MEDIA_ENCRYPTION_KEYS", raising=False)
+    get_settings.cache_clear()
+
+
+def test_structured_task_creation_and_approval_workflow():
+    p_headers, c_headers, child_id = _setup_parent_child()
+
+    structured_desc = (
+        "Practice 10 fraction problems.\n"
+        "Objective: Master adding unlike denominators\n"
+        "Instructions: 1. Read examples. 2. Solve 10 problems.\n"
+        "Difficulty: medium | Est. Time: 20 mins | Evidence: parent"
+    )
+    created = client.post(
+        f"/api/v1/children/{child_id}/tasks",
+        headers=p_headers,
+        json={
+            "title": "Fractions Practice",
+            "description": structured_desc,
+            "category": "math",
+            "verification_type": "parent",
+            "points": 25,
+            "due_date": "2026-12-31",
+        },
+    )
+    assert created.status_code in (200, 201)
+    t_body = created.json()
+    assert t_body["points"] == 25
+    assert "Objective:" in t_body["description"]
+
+    # AI plan generation + editing a proposed task before approving
+    ai_res = client.post(f"/api/v1/children/{child_id}/ai-plan/generate", headers=p_headers)
+    assert ai_res.status_code == 200
+    proposed = ai_res.json()
+    assert len(proposed) >= 1
+    assert "Objective:" in (proposed[0]["description"] or "")
+
+    patched = client.patch(
+        f"/api/v1/tasks/{proposed[0]['id']}",
+        headers=p_headers,
+        json={"title": "Edited AI Task", "points": 30, "status": "approved"},
+    )
+    assert patched.status_code == 200
+    assert patched.json()["title"] == "Edited AI Task"
+    assert patched.json()["points"] == 30
+    assert patched.json()["status"] == "approved"
+
+    child_tasks = client.get(f"/api/v1/children/{child_id}/tasks", headers=c_headers).json()
+    assert any(t["title"] == "Fractions Practice" for t in child_tasks)
+    assert any(t["title"] == "Edited AI Task" for t in child_tasks)

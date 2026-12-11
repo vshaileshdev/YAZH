@@ -32,6 +32,7 @@ class Settings(BaseSettings):
 
     grant_hmac_secret: str = "dev-grant-signing-secret-change-me"
     media_encryption_key: str = ""
+    legacy_media_encryption_keys: str = ""
     media_storage_dir: str = "encrypted_media"
 
     elevenlabs_api_key: str = ""

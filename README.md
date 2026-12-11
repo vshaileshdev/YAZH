@@ -287,13 +287,13 @@ python -m pytest -v
 python -m compileall -q app tests
 ```
 
-### Verified Test Suite (`16 passed` on 2026-12-07)
+### Verified Test Suite (`21 passed` — `compileall` & `pytest -v`)
 
 | Test File | Verified Cases | Coverage Focus |
 |---|---|---|
 | `tests/test_api_flow.py` | **2 passed** | All 4 Creative 3D HTML portals (`/`, `/console`, `/parent`, `/child`), auth rotation, TOTP 2FA, co-parent RBAC, AI plans, tamper heartbeats, moods & coach |
 | `tests/test_phase1_ai_and_pqc.py` | **5 passed** | Emergent primary gateway & failover status, personalized anti-spoiler plans, weekly analytics, `filter_ai_output` URL/spoiler blocking, Argon2id + bcrypt upgrade + `/auth/pqc-status` anti-spoofing, 7-step demo |
-| `tests/test_phase2b_fixes.py` | **6 passed** | Voice `QuizAttempt` persistence, ElevenLabs signed URL fallback & `409` conflict guard, ElevenLabs Flash TTS mocked synthesis + `/auth/voice-status`, JWT `/voice/session/{id}/end`, `RealtimeCommandBus` SSE pub/sub, anti-point-farming |
+| `tests/test_phase2b_fixes.py` | **11 passed** | Voice `QuizAttempt` persistence, ElevenLabs signed URL fallback & `409` conflict guard, ElevenLabs Flash TTS mocked synthesis + `/auth/voice-status`, JWT `/voice/session/{id}/end`, `RealtimeCommandBus` SSE pub/sub, anti-point-farming, PDF/WebP evidence & audit logs, QR pairing & notifications, `MultiFernet` key rotation + `/auth/refresh` retention, structured task workflow |
 | `tests/test_security_p0.py` | **3 passed** | Evidence IDOR & path-traversal defense, fail-closed `X-Webhook-Secret` HMAC checks (`503`/`401`), fail-closed chore photo verification |
 | **Syntax & Browser E2E** | **Passed** | `compileall -q app tests` (`EXIT=0`), `node --check` on all 4 HTML scripts (`4/4` `EXIT=0`), headless Edge `1280×720` E2E walkthrough (`0` console errors, recorded at `DEMO_VIDEO/YAZH_HACKATHON_DEMO.mp4`) |
 
@@ -315,11 +315,13 @@ python -m compileall -q app tests
 
 ## Latest Features & Security Architecture
 
-- **ElevenLabs Child Voice Assistant:** `Settings` resolves `backend/.env` by absolute path so `ELEVENLABS_API_KEY` loads regardless of working directory. `/api/v1/children/{id}/voice/turn` synthesizes spoken MP3 replies via ElevenLabs (`eleven_flash_v2_5`) and plays them in Web Audio (`child.html`, `index.html`) and Android `MediaPlayer` (`ChildMainActivity.kt`), falling back cleanly to browser/device speech when credentials are unavailable.
+- **ElevenLabs Child Voice Conversation Workflow:** `Settings` resolves `backend/.env` by absolute path so `ELEVENLABS_API_KEY` loads regardless of working directory. Children tap **Talk (Mic)** (Web Speech API in `child.html` / `index.html`, or `RECORD_AUDIO` + `RecognizerIntent` in Android `ChildMainActivity.kt`), see live status (`Listening...`, `Thinking...`, `Speaking`), send the recognized question with follow-up conversation history to `/api/v1/children/{id}/voice/turn`, hear ElevenLabs MP3 speech (`eleven_flash_v2_5` via Web Audio / Android `MediaPlayer`), and can tap **Replay** anytime—falling back cleanly to browser/device speech when ElevenLabs credentials are unavailable.
+- **Backend-Only API Key Configuration:** All AI and speech secrets (`LLM_API_KEY`, `LLM_MODEL`, `LLM_FALLBACK_MODEL`, `LLM_MAX_CALLS_PER_MIN`, `ELEVENLABS_API_KEY`, `GEMINI_API_KEY`, `MEDIA_ENCRYPTION_KEY`) live strictly in `backend/.env` (never in frontend HTML/JS, Android APKs, or GitHub; see `backend/.env.example` for placeholders).
 - **Floating Study Doubt Chat (Gemini / OpenRouter):** Non-obstructive bottom-right floating chat entry point on `/child`, `/console`, and Android Child (`Ask Doubt` FAB) backed by `/api/v1/children/{id}/ask`, supporting `GEMINI_API_KEY`, `LLM_API_KEY` (OpenRouter), and `EMERGENT_API_KEY` with follow-up context retention, child-safety output filtering, and honest provider badges via `/api/v1/auth/ai-status`.
 - **Parent Notifications & Live SSE:** Task submissions, encrypted evidence uploads, screen unlock requests, device pairing, and tamper events generate deduplicated `ParentNotification` records (`parent_notifications`), pushed live over `/api/v1/notifications/events` (SSE) and surfaced with unread counts and direct **Open** navigation in Web & Parent Android.
 - **QR Pairing & Android CameraX/ML Kit Scanner:** `POST /api/v1/children/{id}/pairing-code` generates single-use 15-minute tokens along with `yazh://pair?code=...` QR payloads and SVG/ZXing bitmaps. Android Child App requests `CAMERA` permission and scans QR codes live via CameraX + ML Kit Barcode Scanning (while retaining manual 6-char entry).
-- **Encrypted Evidence at Rest & Viewer:** Uploaded photos (JPEG/PNG/WebP) and PDF proofs are encrypted at rest with Fernet (`AES-128-CBC + HMAC-SHA256`) using `MEDIA_ENCRYPTION_KEY` (fail-closed on malformed keys; never stored in plaintext), and rendered in the Parent Portal via a zoomable image lightbox (`50%–350%`), inline `<iframe>` PDF viewer, and `?download=1` attachment downloads.
+- **Permanent Encrypted Media Storage & Session Renewal:** Uploaded photos (JPEG/PNG/WebP) and PDF proofs are encrypted at rest under `backend/encrypted_media` using `MultiFernet` (`MEDIA_ENCRYPTION_KEY` primary + `LEGACY_MEDIA_ENCRYPTION_KEYS` / legacy `GRANT_HMAC_SECRET` keys for long-term backward compatibility, fail-closed on invalid keys). Web portals automatically renew expired parent/child JWTs via `/api/v1/auth/refresh` on `401` so historical evidence remains decryptable and viewable across logouts and key rotations.
+- **Structured Parent Task Planning & Simplified Child Cards:** Parents create tasks with separated fields (Title, Subject/Category, Description, Learning Objective, Instructions, Difficulty, Est. Time, Points, Evidence Requirement, Due Date) and can edit AI-proposed tasks inline before approving. Child portals (`/child`, `/console`, Android Child App) parse structured tasks into clean, scannable cards (`What to do`, `Goal`, `Steps`, `Submit`, `Due`, `+X pts`).
 
 ---
 

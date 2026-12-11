@@ -149,14 +149,18 @@
 
         <div class="surface-well">
           <div class="row" style="justify-content:space-between;margin-bottom:var(--space-xs);">
-            <div class="section-label" style="margin:0;">Bidirectional Voice Assistant</div>
-            <label class="muted" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
-              <input id="voiceHandsFree" type="checkbox" checked /> Auto-listen
-            </label>
+            <div class="section-label" style="margin:0;">Voice Buddy Conversation</div>
+            <div class="row">
+              <span id="voiceStateBadge" class="status-chip">Ready</span>
+              <label class="muted" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+                <input id="voiceHandsFree" type="checkbox" checked /> Auto-listen
+              </label>
+            </div>
           </div>
           <div id="voiceChatThread" class="chat-thread"></div>
           <div class="row" style="margin-bottom: var(--space-xs);">
             <button id="voiceMicBtn" class="btn btn--primary" onclick="toggleVoiceConversation()">Talk (Mic)</button>
+            <button id="voiceReplayBtn" class="btn" onclick="replayLastVoice()" style="display:none;">Replay Answer</button>
             <input id="voiceTextInput" class="field" placeholder="Or type to speak..." onkeydown="if(event.key==='Enter') sendVoiceText()" />
             <button class="btn" onclick="sendVoiceText()">Speak</button>
           </div>
@@ -211,9 +215,13 @@
 
   <script>
     let childToken = localStorage.getItem('yazh_child_token') || '';
+    let childRefreshToken = localStorage.getItem('yazh_child_refresh_token') || '';
     let childId = localStorage.getItem('yazh_child_id') || '';
     let childEventSource = null;
     let activeConversationId = '';
+    let lastVoiceAudioB64 = '';
+    let lastVoiceAudioMime = 'audio/mpeg';
+    let lastVoiceReplyText = '';
     let selectedMood = 'happy';
     let childWeekOffset = 0;
     let selectedDayDate = '';
@@ -257,10 +265,33 @@
       document.getElementById('celebrateModal').classList.remove('open');
     }
 
-    async function api(path, method = 'GET', body = null, useToken = true) {
+    async function refreshChildSession() {
+      if (!childRefreshToken) return false;
+      try {
+        const res = await fetch('/api/v1/auth/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: childRefreshToken }),
+        });
+        if (!res.ok) return false;
+        const data = await res.json();
+        childToken = data.access_token;
+        childRefreshToken = data.refresh_token || childRefreshToken;
+        localStorage.setItem('yazh_child_token', childToken);
+        localStorage.setItem('yazh_child_refresh_token', childRefreshToken);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    async function api(path, method = 'GET', body = null, useToken = true, _retried = false) {
       const headers = { 'Content-Type': 'application/json' };
       if (useToken && childToken) headers['Authorization'] = `Bearer ${childToken}`;
       const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : null });
+      if (res.status === 401 && useToken && childToken && !_retried && await refreshChildSession()) {
+        return api(path, method, body, useToken, true);
+      }
       if (res.status === 204) return null;
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(cleanErrorMessage(data, res.status));
@@ -338,8 +369,10 @@
         const device_name = document.getElementById('cDevName').value.trim() || 'Child Browser';
         const res = await api('/api/v1/auth/pair-device', 'POST', { code, device_name, is_device_owner: true }, false);
         childToken = res.access_token;
+        childRefreshToken = res.refresh_token || '';
         childId = res.child_id;
         localStorage.setItem('yazh_child_token', childToken);
+        if (childRefreshToken) localStorage.setItem('yazh_child_refresh_token', childRefreshToken);
         localStorage.setItem('yazh_child_id', childId);
         toast('Child app paired');
         renderChildState();
@@ -482,9 +515,53 @@
       } catch (e) { toast(e.message, 'err'); }
     }
 
+    function setVoiceState(label, cls = '') {
+      const b = document.getElementById('voiceStateBadge');
+      if (!b) return;
+      b.textContent = label;
+      b.className = `status-chip ${cls}`.trim();
+    }
+
+    async function playVoiceAudioOrSpeech(audioB64, audioMime, replyText, onDone = null) {
+      if (audioB64) {
+        try {
+          if (window._yazhAudio) { window._yazhAudio.pause(); }
+          const audio = new Audio(`data:${audioMime || 'audio/mpeg'};base64,${audioB64}`);
+          window._yazhAudio = audio;
+          setVoiceState('Speaking (ElevenLabs)', 'ok');
+          audio.onended = () => {
+            setVoiceState('Ready', 'ok');
+            if (onDone) onDone();
+          };
+          await audio.play();
+          return;
+        } catch {
+          // Fall through cleanly if autoplay is blocked
+        }
+      }
+      if ('speechSynthesis' in window && replyText) {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(replyText);
+        setVoiceState('Speaking (Browser Speech)', 'warn');
+        utter.onend = () => {
+          setVoiceState('Ready', 'ok');
+          if (onDone) onDone();
+        };
+        window.speechSynthesis.speak(utter);
+      } else {
+        setVoiceState('Ready', 'ok');
+      }
+    }
+
+    async function replayLastVoice() {
+      if (!lastVoiceReplyText && !lastVoiceAudioB64) return;
+      await playVoiceAudioOrSpeech(lastVoiceAudioB64, lastVoiceAudioMime, lastVoiceReplyText, null);
+    }
+
     async function processVoiceTurn(userText, spokenMode = true) {
       if (!childId || !childToken) return;
       try {
+        setVoiceState('Thinking...', 'warn');
         if (!activeConversationId) {
           const s = await api(`/api/v1/children/${childId}/voice/session`, 'POST', {});
           activeConversationId = s.conversation_id;
@@ -502,6 +579,12 @@
         activeConversationId = res.conversation_id;
         voiceHistory.push({ role: 'assistant', text: res.reply_text, flagged: res.flagged_safety });
         renderChatThread('voiceChatThread', voiceHistory);
+        lastVoiceAudioB64 = res.audio_base64 || '';
+        lastVoiceAudioMime = res.audio_mime || 'audio/mpeg';
+        lastVoiceReplyText = res.reply_text || '';
+        const repBtn = document.getElementById('voiceReplayBtn');
+        if (repBtn && lastVoiceReplyText) repBtn.style.display = 'inline-flex';
+
         const modeTxt = res.voice_provider === 'elevenlabs_tts'
           ? 'ElevenLabs Voice Buddy'
           : (window._voiceModeLabel || 'Browser Speech (Local Buddy)');
@@ -517,30 +600,17 @@
         const resumeHandsFree = () => {
           if (spokenMode && document.getElementById('voiceHandsFree')?.checked) startSpeechListening();
         };
-        if (res.audio_base64) {
-          try {
-            if (window._yazhAudio) { window._yazhAudio.pause(); }
-            const audio = new Audio(`data:${res.audio_mime || 'audio/mpeg'};base64,${res.audio_base64}`);
-            window._yazhAudio = audio;
-            audio.onended = resumeHandsFree;
-            await audio.play();
-            return;
-          } catch {
-            // Fall through to browser speech synthesis if audio playback is blocked
-          }
-        }
-        if ('speechSynthesis' in window) {
-          window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(res.reply_text);
-          utter.onend = resumeHandsFree;
-          window.speechSynthesis.speak(utter);
-        }
-      } catch (e) { toast(e.message, 'err'); }
+        await playVoiceAudioOrSpeech(lastVoiceAudioB64, lastVoiceAudioMime, lastVoiceReplyText, resumeHandsFree);
+      } catch (e) {
+        setVoiceState('Error', 'err');
+        toast(e.message, 'err');
+      }
     }
 
     function startSpeechListening() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) {
+        setVoiceState('Mic Unavailable', 'warn');
         document.getElementById('voiceTesterLog').textContent = 'Browser mic not available; type above and click Speak.';
         return;
       }
@@ -550,6 +620,7 @@
       speechRec.interimResults = false;
       speechRec.maxAlternatives = 1;
       voiceListening = true;
+      setVoiceState('Listening...', 'warn');
       document.getElementById('voiceMicBtn').textContent = 'Listening...';
       document.getElementById('voiceTesterLog').textContent = 'Listening... speak your question or quiz answer.';
       speechRec.onresult = async (ev) => {
@@ -557,16 +628,30 @@
         voiceListening = false;
         document.getElementById('voiceMicBtn').textContent = 'Talk (Mic)';
         if (heard.trim()) await processVoiceTurn(heard.trim(), true);
+        else setVoiceState('Ready');
       };
-      speechRec.onerror = () => {
+      speechRec.onerror = (ev) => {
         voiceListening = false;
         document.getElementById('voiceMicBtn').textContent = 'Talk (Mic)';
+        const errCode = ev && ev.error ? ev.error : '';
+        if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
+          setVoiceState('Mic Denied', 'err');
+          document.getElementById('voiceTesterLog').textContent = 'Microphone permission denied. Allow mic access in browser settings or type below.';
+          toast('Microphone permission denied', 'err');
+        } else {
+          setVoiceState('Ready');
+        }
       };
       speechRec.onend = () => {
         voiceListening = false;
         document.getElementById('voiceMicBtn').textContent = 'Talk (Mic)';
       };
-      speechRec.start();
+      try {
+        speechRec.start();
+      } catch {
+        voiceListening = false;
+        setVoiceState('Mic Error', 'err');
+      }
     }
 
     function toggleVoiceConversation() {
@@ -634,32 +719,66 @@
       if (el) el.value = optionText;
     }
 
+    function parseTaskDetails(t) {
+      const lines = String(t.description || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      let objective = '';
+      let instructions = '';
+      let meta = '';
+      const other = [];
+      lines.forEach(line => {
+        if (/^Objective:/i.test(line)) objective = line.replace(/^Objective:\s*/i, '');
+        else if (/^Instructions:/i.test(line)) instructions = line.replace(/^Instructions:\s*/i, '');
+        else if (/^(Difficulty|Est\. Time):/i.test(line)) meta = line;
+        else other.push(line);
+      });
+      const whatToDo = other.join(' ') || objective || 'Complete this mission carefully.';
+      const evLabel = t.verification_type === 'photo'
+        ? 'Photo or PDF proof'
+        : (t.verification_type === 'auto' ? 'Quiz answer' : (t.verification_type === 'timer' ? 'Reading timer' : (t.verification_type === 'sensor' ? 'Activity / steps' : 'Summary or proof')));
+      return { whatToDo, objective: other.length ? objective : '', instructions, meta, evLabel };
+    }
+
     async function loadChildTasks() {
       try {
         const tasks = await api(`/api/v1/children/${childId}/tasks`);
         const box = document.getElementById('childTasksList');
         box.innerHTML = tasks.length ? '' : '<div class="empty-state muted">No approved tasks yet. Ask your parent to approve today\'s AI plan!</div>';
         tasks.forEach(t => {
+          const info = parseTaskDetails(t);
           const q = t.questions && t.questions.length ? t.questions[0] : null;
-          const descHtml = t.description ? `<div class="muted" style="margin-top:4px;">${esc(t.description)}</div>` : '';
-          const qPrompt = q ? `<div style="margin-top:6px;font-weight:700;">Quiz: ${esc(q.prompt)}</div>` : '';
+          const objHtml = info.objective ? `<div class="muted" style="margin-top:4px;"><strong>Goal:</strong> ${esc(info.objective)}</div>` : '';
+          const instHtml = info.instructions ? `<div style="margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--color-paper-2);font-size:var(--text-sm);"><strong>Steps:</strong> ${esc(info.instructions)}</div>` : '';
+          const qPrompt = q ? `<div style="margin-top:8px;font-weight:700;">Quiz: ${esc(q.prompt)}</div>` : '';
           const optsHtml = (q && Array.isArray(q.options) && q.options.length)
             ? `<div class="mood-grid" style="margin-top:6px;">${q.options.map(o => `<button type="button" class="mood-btn" data-task="${esc(t.id)}" data-opt="${esc(o)}" onclick="pickQuizOptionEl(this)">${esc(o)}</button>`).join('')}</div>`
             : '';
           const canSubmit = t.status === 'approved' || t.status === 'in_progress';
           const statusCls = t.status === 'verified' ? 'ok' : (t.status === 'submitted' ? 'warn' : '');
-          box.innerHTML += `<div class="list-row" style="display:block;">
-            <div class="row" style="justify-content:space-between;">
-              <strong>${esc(t.title)} (+${t.points} pts)</strong>
-              <span class="status-chip ${statusCls}">${esc(t.status)} · ${esc(t.verification_type)}</span>
+          box.innerHTML += `<div class="surface-well" style="margin-top:10px;">
+            <div class="row" style="justify-content:space-between;align-items:flex-start;">
+              <div>
+                <div class="muted" style="text-transform:uppercase;font-weight:700;font-size:11px;">${esc(t.category)}</div>
+                <strong style="font-size:var(--text-base);">${esc(t.title)}</strong>
+              </div>
+              <div class="row">
+                <span class="coins-pill num" style="padding:3px 10px;font-size:12px;">+${t.points} pts</span>
+                <span class="status-chip ${statusCls}">${esc(t.status)}</span>
+              </div>
             </div>
-            ${descHtml}
+            <div style="margin-top:6px;"><strong>What to do:</strong> ${esc(info.whatToDo)}</div>
+            ${objHtml}
+            ${instHtml}
+            <div class="row muted" style="margin-top:6px;gap:12px;font-size:12px;">
+              <span><strong>Submit:</strong> ${esc(info.evLabel)}</span>
+              ${info.meta ? `<span>${esc(info.meta)}</span>` : ''}
+              ${t.due_date ? `<span><strong>Due:</strong> ${esc(t.due_date)}</span>` : ''}
+            </div>
             ${qPrompt}
             ${optsHtml}
-            ${canSubmit ? `<div class="row" style="margin-top:8px;">
+            ${canSubmit ? `<div class="row" style="margin-top:10px;">
               <input id="ans-${t.id}" class="field" placeholder="${q ? 'Type or tap your quiz answer' : 'Write a short summary or attach a photo/PDF'}" />
               <input id="file-${t.id}" class="field" type="file" accept="image/*,application/pdf,.pdf" style="max-width:210px;padding-top:6px;" />
-              <button class="btn btn--primary" onclick="childSubmit('${t.id}')">Submit</button>
+              <button class="btn btn--primary" onclick="childSubmit('${t.id}')">Submit Task</button>
             </div>` : ''}
           </div>`;
         });

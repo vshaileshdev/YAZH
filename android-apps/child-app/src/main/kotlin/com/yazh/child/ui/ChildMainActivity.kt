@@ -204,6 +204,9 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
     var doubtLoading by remember { mutableStateOf(false) }
     var aiBadgeText by remember { mutableStateOf("AI Study Buddy") }
     var voiceModeBadge by remember { mutableStateOf("Voice Buddy") }
+    var voiceStateLabel by remember { mutableStateOf("Ready") }
+    var lastVoiceAudioB64 by remember { mutableStateOf<String?>(null) }
+    var lastVoiceReplyText by remember { mutableStateOf<String?>(null) }
 
     fun showNotice(msg: String, isError: Boolean = false) {
         statusMessage = msg
@@ -298,11 +301,38 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
 
     lateinit var launchVoiceMic: () -> Unit
 
+    fun playVoiceOrFallback(b64: String?, replyText: String, onDone: () -> Unit) {
+        if (!b64.isNullOrBlank()) {
+            voiceStateLabel = "Speaking (ElevenLabs)"
+            activity.playBase64Audio(
+                audioBase64 = b64,
+                onDone = {
+                    voiceStateLabel = "Ready"
+                    onDone()
+                },
+                onError = {
+                    voiceStateLabel = "Speaking (Device Fallback)"
+                    activity.speak(replyText) {
+                        voiceStateLabel = "Ready"
+                        onDone()
+                    }
+                },
+            )
+        } else {
+            voiceStateLabel = "Speaking (Device Fallback)"
+            activity.speak(replyText) {
+                voiceStateLabel = "Ready"
+                onDone()
+            }
+        }
+    }
+
     fun handleVoiceTurn(spokenText: String, fromMic: Boolean) {
         val childId = store.childId ?: return
         val clean = spokenText.trim()
         if (clean.isEmpty()) return
         scope.launch {
+            voiceStateLabel = "Thinking..."
             val histPayload = voiceHistory.takeLast(6)
             voiceHistory = voiceHistory + ChatTurnDto("user", clean)
             runCatching {
@@ -313,6 +343,8 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
                 voiceConvId = res.conversationId
                 voiceHistory = voiceHistory + ChatTurnDto("assistant", res.replyText)
                 voiceModeBadge = if (res.voiceProvider == "elevenlabs_tts") "ElevenLabs Voice" else "Device Speech Fallback"
+                lastVoiceAudioB64 = res.audioBase64
+                lastVoiceReplyText = res.replyText
                 if (res.pointsAwarded > 0) {
                     celebrateData = res.pointsAwarded to "Answered by voice!"
                     refreshChildState()
@@ -322,17 +354,9 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
                         runCatching { launchVoiceMic() }
                     }
                 }
-                val b64 = res.audioBase64
-                if (!b64.isNullOrBlank()) {
-                    activity.playBase64Audio(
-                        audioBase64 = b64,
-                        onDone = { afterSpeech() },
-                        onError = { activity.speak(res.replyText) { afterSpeech() } },
-                    )
-                } else {
-                    activity.speak(res.replyText) { afterSpeech() }
-                }
+                playVoiceOrFallback(res.audioBase64, res.replyText, afterSpeech)
             }.onFailure {
+                voiceStateLabel = "Ready"
                 showNotice(it.message ?: "Voice unavailable", isError = true)
             }
         }
@@ -346,17 +370,45 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
             val heard = matches?.firstOrNull().orEmpty()
             if (heard.isNotBlank()) {
                 handleVoiceTurn(heard, fromMic = true)
+            } else {
+                voiceStateLabel = "Ready"
             }
+        } else {
+            voiceStateLabel = "Ready"
         }
     }
 
-    launchVoiceMic = {
+    fun startSpeechRecognizerIntent() {
+        voiceStateLabel = "Listening..."
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Talk to YAZH Voice Buddy")
         }
         runCatching { voiceRecognizerLauncher.launch(intent) }
-            .onFailure { showNotice("Speech recognition unavailable on this device", isError = true) }
+            .onFailure {
+                voiceStateLabel = "Ready"
+                showNotice("Speech recognition unavailable on this device. Type your question below.", isError = true)
+            }
+    }
+
+    val audioPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            startSpeechRecognizerIntent()
+        } else {
+            voiceStateLabel = "Mic Denied"
+            showNotice("Microphone permission denied. Allow mic access or type your question below.", isError = true)
+        }
+    }
+
+    launchVoiceMic = {
+        val granted = ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            startSpeechRecognizerIntent()
+        } else {
+            audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
 
     val cameraPermLauncher = rememberLauncherForActivityResult(
@@ -696,10 +748,33 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
                                             }
                                         }
                                         Text(
-                                            "${task.category} · ${task.status}",
+                                            "${task.category} · ${task.status}${task.dueDate?.let { " · Due ${it.take(10)}" } ?: ""}",
                                             color = SqueezeTokens.Muted,
                                             style = MaterialTheme.typography.bodyMedium,
                                         )
+                                        val descLines = task.description.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+                                        val objLine = descLines.firstOrNull { it.startsWith("Objective:") }?.removePrefix("Objective:")?.trim()
+                                        val instrLine = descLines.firstOrNull { it.startsWith("Instructions:") }?.removePrefix("Instructions:")?.trim()
+                                        val metaLine = descLines.firstOrNull { it.startsWith("Difficulty:") || it.contains("Est. Time:") }
+                                        val summaryLine = descLines.filterNot { it.startsWith("Objective:") || it.startsWith("Instructions:") || it.startsWith("Difficulty:") || it.contains("Est. Time:") }.joinToString(" ")
+                                        if (summaryLine.isNotEmpty()) {
+                                            Text("What to do: $summaryLine", style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                        if (!objLine.isNullOrEmpty()) {
+                                            Text("Goal: $objLine", style = MaterialTheme.typography.bodySmall, color = SqueezeTokens.Muted)
+                                        }
+                                        if (!instrLine.isNullOrEmpty()) {
+                                            Text("Steps: $instrLine", style = MaterialTheme.typography.bodySmall, color = SqueezeTokens.Muted)
+                                        }
+                                        if (!metaLine.isNullOrEmpty()) {
+                                            Text(metaLine, style = MaterialTheme.typography.bodySmall, color = SqueezeTokens.Muted)
+                                        }
+                                        val submitHint = when (task.verificationType) {
+                                            "photo" -> "Submit: Photo or PDF upload required"
+                                            "auto" -> "Submit: Auto-graded quiz answer"
+                                            else -> "Submit: Parent review / summary"
+                                        }
+                                        Text(submitHint, style = MaterialTheme.typography.bodySmall, color = SqueezeTokens.Muted)
                                         TextButton(onClick = {
                                             val promptText = task.questions.firstOrNull()?.prompt ?: task.description
                                             activity.speak("${task.title}. $promptText")
@@ -956,7 +1031,7 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
                                 ) {
                                     Column {
                                         Text("Bidirectional Voice Buddy", style = MaterialTheme.typography.titleMedium)
-                                        Text(voiceModeBadge, style = MaterialTheme.typography.bodySmall, color = SqueezeTokens.Muted)
+                                        Text("$voiceModeBadge · $voiceStateLabel", style = MaterialTheme.typography.bodySmall, color = SqueezeTokens.Muted)
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text("Loop", style = MaterialTheme.typography.bodyMedium)
@@ -979,10 +1054,15 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     SqueezePrimaryButton(
-                                        text = "Speak (Mic)",
+                                        text = if (voiceStateLabel == "Listening...") "Listening..." else "Speak (Mic)",
                                         modifier = Modifier.weight(1f),
                                         onClick = { launchVoiceMic() },
                                     )
+                                    if (!lastVoiceReplyText.isNullOrBlank()) {
+                                        SqueezeOutlineButton("Replay", onClick = {
+                                            playVoiceOrFallback(lastVoiceAudioB64, lastVoiceReplyText.orEmpty()) {}
+                                        })
+                                    }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     OutlinedTextField(

@@ -157,11 +157,46 @@
               <button id="aiPlanBtn" class="btn btn--primary" onclick="generateAiPlan()">Generate AI Daily Plan</button>
               <button class="btn btn--success" onclick="approveAllAi()">Approve All Proposed</button>
             </div>
-            <div class="row">
-              <input id="tTitle" class="field" placeholder="Task title (e.g. Math Quiz)" />
-              <input id="tQ" class="field" placeholder="Quiz question (optional)" />
-              <input id="tA" class="field" placeholder="Expected answer (optional)" />
-              <button class="btn" onclick="createCustomTask()">Assign Task</button>
+            <div class="surface-well" style="margin-top:0;">
+              <div class="section-label">Plan &amp; Assign Structured Task</div>
+              <div class="row" style="margin-bottom:6px;">
+                <input id="tTitle" class="field" placeholder="Task title (e.g. Fractions Practice)" />
+                <select id="tCategory" class="field" style="max-width:150px;">
+                  <option value="learning">Learning / Math</option>
+                  <option value="reading">Reading</option>
+                  <option value="chore">Home Chore</option>
+                  <option value="exercise">Physical Activity</option>
+                </select>
+                <select id="tDifficulty" class="field" style="max-width:140px;">
+                  <option value="Easy">Easy</option>
+                  <option value="Medium" selected>Medium</option>
+                  <option value="Challenge">Challenge</option>
+                </select>
+              </div>
+              <div class="row" style="margin-bottom:6px;">
+                <input id="tDesc" class="field" placeholder="Task description (what to do)" />
+                <input id="tObjective" class="field" placeholder="Learning objective (measurable goal)" />
+              </div>
+              <div class="row" style="margin-bottom:6px;">
+                <input id="tInstructions" class="field" placeholder="Step-by-step instructions (1... 2... 3...)" />
+              </div>
+              <div class="row" style="margin-bottom:6px;">
+                <input id="tDuration" class="field" type="number" min="5" max="120" value="15" placeholder="Est. mins" style="max-width:110px;" />
+                <input id="tPoints" class="field" type="number" min="1" max="500" value="20" placeholder="Points reward" style="max-width:120px;" />
+                <select id="tVerif" class="field" style="max-width:180px;">
+                  <option value="parent">Evidence: Parent Review</option>
+                  <option value="photo">Evidence: Photo / PDF Proof</option>
+                  <option value="auto">Evidence: Auto-Graded Quiz</option>
+                  <option value="timer">Evidence: Reading Timer</option>
+                  <option value="sensor">Evidence: Step Sensor</option>
+                </select>
+                <input id="tDueDate" class="field" type="date" style="max-width:155px;" />
+              </div>
+              <div class="row">
+                <input id="tQ" class="field" placeholder="Quiz question (if Auto Quiz)" />
+                <input id="tA" class="field" placeholder="Expected answer (if Auto Quiz)" />
+                <button class="btn btn--primary" onclick="createCustomTask()">Assign Task</button>
+              </div>
             </div>
             <div id="pendingSubsBox"></div>
             <div id="parentTasksList"></div>
@@ -255,6 +290,7 @@
 
   <script>
     let parentToken = localStorage.getItem('yazh_parent_token') || '';
+    let parentRefreshToken = localStorage.getItem('yazh_parent_refresh_token') || '';
     let parentEventSource = null;
     let currentForceLocked = false;
     let currentApps = [];
@@ -286,11 +322,34 @@
       toastTimer = setTimeout(() => { el.className = 'toast'; }, 3500);
     }
 
-    async function api(path, method = 'GET', body = null) {
+    async function refreshParentSession() {
+      if (!parentRefreshToken) return false;
+      try {
+        const res = await fetch('/api/v1/auth/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: parentRefreshToken }),
+        });
+        if (!res.ok) return false;
+        const data = await res.json();
+        parentToken = data.access_token;
+        parentRefreshToken = data.refresh_token || parentRefreshToken;
+        localStorage.setItem('yazh_parent_token', parentToken);
+        localStorage.setItem('yazh_parent_refresh_token', parentRefreshToken);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    async function api(path, method = 'GET', body = null, _retried = false) {
       const headers = { 'Content-Type': 'application/json' };
       if (parentToken) headers['Authorization'] = `Bearer ${parentToken}`;
       const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : null });
       if (res.status === 401 && parentToken) {
+        if (!_retried && await refreshParentSession()) {
+          return api(path, method, body, true);
+        }
         parentLogout();
         throw new Error('Session expired, please sign in again');
       }
@@ -393,7 +452,9 @@
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(cleanErrorMessage(data, res.status));
         parentToken = data.access_token;
+        parentRefreshToken = data.refresh_token || '';
         localStorage.setItem('yazh_parent_token', parentToken);
+        if (parentRefreshToken) localStorage.setItem('yazh_parent_refresh_token', parentRefreshToken);
         toast(mode === 'register' ? 'Parent account created' : 'Signed in');
         renderParentState();
       } catch (e) { toast(e.message, 'err'); }
@@ -401,8 +462,10 @@
 
     function parentLogout() {
       parentToken = '';
+      parentRefreshToken = '';
       if (parentEventSource) { parentEventSource.close(); parentEventSource = null; }
       localStorage.removeItem('yazh_parent_token');
+      localStorage.removeItem('yazh_parent_refresh_token');
       renderParentState();
     }
 
@@ -531,13 +594,39 @@
         const tList = document.getElementById('parentTasksList');
         tList.innerHTML = tasks.length ? '' : '<div class="empty-state muted">No tasks yet. Generate an AI plan or assign one above.</div>';
         tasks.forEach(t => {
-          const approveBtn = t.status === 'proposed'
-            ? `<button class="btn btn--success" onclick="approveSingleTask('${esc(t.id)}')">Approve</button>`
-            : '';
-          tList.innerHTML += `<div class="list-row">
-            <div><strong>${esc(t.title)}</strong> (${t.points} pts) <span class="status-chip">${esc(t.status)}</span> <span class="muted">${esc(t.source)}/${esc(t.category)}</span></div>
-            <div class="row">${approveBtn}<button class="btn" onclick="deleteTask('${esc(t.id)}')">Delete</button></div>
-          </div>`;
+          if (t.status === 'proposed') {
+            tList.innerHTML += `<div class="list-row" style="display:block;">
+              <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+                <span class="status-chip warn">AI Proposed · Edit &amp; Approve</span>
+                <span class="muted">Due: ${esc(t.due_date || 'Today')}</span>
+              </div>
+              <div class="row" style="margin-bottom:6px;">
+                <input id="ed-title-${esc(t.id)}" class="field" value="${esc(t.title)}" placeholder="Task title" />
+                <input id="ed-pts-${esc(t.id)}" class="field" type="number" min="1" max="500" value="${t.points}" style="max-width:100px;" />
+                <select id="ed-cat-${esc(t.id)}" class="field" style="max-width:130px;">
+                  <option value="learning" ${t.category === 'learning' ? 'selected' : ''}>learning</option>
+                  <option value="reading" ${t.category === 'reading' ? 'selected' : ''}>reading</option>
+                  <option value="chore" ${t.category === 'chore' ? 'selected' : ''}>chore</option>
+                  <option value="exercise" ${t.category === 'exercise' ? 'selected' : ''}>exercise</option>
+                </select>
+              </div>
+              <textarea id="ed-desc-${esc(t.id)}" class="field" style="width:100%;height:74px;padding:8px;margin-bottom:6px;">${esc(t.description || '')}</textarea>
+              <div class="row">
+                <button class="btn btn--success" onclick="saveAndApproveTask('${esc(t.id)}')">Save &amp; Approve (+${t.points} pts)</button>
+                <button class="btn" onclick="deleteTask('${esc(t.id)}')">Delete</button>
+              </div>
+            </div>`;
+          } else {
+            tList.innerHTML += `<div class="list-row">
+              <div>
+                <strong>${esc(t.title)}</strong> <span class="coins-pill num" style="padding:2px 8px;font-size:12px;">+${t.points} pts</span>
+                <span class="status-chip">${esc(t.status)}</span>
+                <span class="muted">${esc(t.category)} · ${esc(t.verification_type)} · Due ${esc(t.due_date || '')}</span>
+                ${t.description ? `<div class="muted" style="white-space:pre-line;margin-top:4px;">${esc(t.description)}</div>` : ''}
+              </div>
+              <div class="row"><button class="btn" onclick="deleteTask('${esc(t.id)}')">Delete</button></div>
+            </div>`;
+          }
         });
 
         currentApps = apps;
@@ -683,6 +772,24 @@
       }
     }
 
+    async function saveAndApproveTask(taskId) {
+      try {
+        const title = (document.getElementById(`ed-title-${taskId}`)?.value || '').trim();
+        const points = parseInt(document.getElementById(`ed-pts-${taskId}`)?.value || '15', 10);
+        const category = document.getElementById(`ed-cat-${taskId}`)?.value || 'learning';
+        const description = (document.getElementById(`ed-desc-${taskId}`)?.value || '').trim();
+        await api(`/api/v1/tasks/${taskId}`, 'PATCH', {
+          title: title || undefined,
+          points: Number.isFinite(points) ? points : undefined,
+          category,
+          description,
+          status: 'approved',
+        });
+        toast('Task saved and approved');
+        await refreshParentChild();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
     async function approveSingleTask(taskId) {
       try {
         await api(`/api/v1/tasks/${taskId}`, 'PATCH', { status: 'approved' });
@@ -701,19 +808,41 @@
 
     async function createCustomTask() {
       try {
-        const title = document.getElementById('tTitle').value || 'Quick Quiz';
+        const title = (document.getElementById('tTitle').value || '').trim() || 'Quick Study Mission';
+        const category = document.getElementById('tCategory')?.value || 'learning';
+        const difficulty = document.getElementById('tDifficulty')?.value || 'Medium';
+        const rawDesc = (document.getElementById('tDesc')?.value || '').trim();
+        const obj = (document.getElementById('tObjective')?.value || '').trim();
+        const inst = (document.getElementById('tInstructions')?.value || '').trim();
+        const dur = parseInt(document.getElementById('tDuration')?.value || '15', 10) || 15;
+        const pts = Math.max(1, Math.min(500, parseInt(document.getElementById('tPoints')?.value || '20', 10) || 20));
+        const verifChoice = document.getElementById('tVerif')?.value || 'parent';
+        const dueDate = (document.getElementById('tDueDate')?.value || '').trim() || null;
         const q = document.getElementById('tQ').value.trim();
         const a = document.getElementById('tA').value.trim();
+        const verifType = (q && a) ? 'auto' : verifChoice;
+        const evMap = { auto: 'Quiz answer', photo: 'Photo or PDF upload', parent: 'Parent review', timer: 'Reading timer', sensor: 'Step sensor' };
+
+        const lines = [];
+        if (rawDesc) lines.push(rawDesc);
+        if (obj) lines.push(`Objective: ${obj}`);
+        if (inst) lines.push(`Instructions: ${inst}`);
+        lines.push(`Difficulty: ${difficulty} | Est. Time: ${dur} mins | Evidence: ${evMap[verifType] || verifType}`);
+
         await api(`/api/v1/children/${selectedChildId()}/tasks`, 'POST', {
           title,
-          verification_type: q && a ? 'auto' : 'parent',
-          points: 20,
-          questions: q && a ? [{ prompt: q, options: [], correct_answer: a }] : [],
+          category,
+          description: lines.join('\n'),
+          verification_type: verifType,
+          points: pts,
+          due_date: dueDate,
+          questions: (q && a) ? [{ prompt: q, options: [a, 'Other'], correct_answer: a }] : [],
         });
-        document.getElementById('tTitle').value = '';
-        document.getElementById('tQ').value = '';
-        document.getElementById('tA').value = '';
-        toast('Task assigned');
+        ['tTitle', 'tDesc', 'tObjective', 'tInstructions', 'tQ', 'tA'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.value = '';
+        });
+        toast(`Task "${title}" assigned (+${pts} pts)`);
         await refreshParentChild();
       } catch (e) { toast(e.message, 'err'); }
     }
@@ -852,11 +981,18 @@
       }
     }
 
-    async function fetchDecryptedEvidence(taskId, key, forceDownload = false) {
+    async function fetchDecryptedEvidence(taskId, key, forceDownload = false, _retried = false) {
       const q = forceDownload ? '?download=1' : '';
       const res = await fetch(`/api/v1/tasks/${encodeURIComponent(taskId)}/evidence/${encodeURIComponent(key)}${q}`, {
         headers: { 'Authorization': `Bearer ${parentToken}` }
       });
+      if (res.status === 401 && parentToken && !_retried && await refreshParentSession()) {
+        return fetchDecryptedEvidence(taskId, key, forceDownload, true);
+      }
+      if (res.status === 401) {
+        parentLogout();
+        throw new Error('Session expired — please sign in again to view evidence');
+      }
       if (!res.ok) throw new Error(`Failed to decrypt evidence (${res.status})`);
       const blob = await res.blob();
       const ctype = (res.headers.get('content-type') || blob.type || '').toLowerCase();

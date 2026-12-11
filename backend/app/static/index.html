@@ -160,11 +160,44 @@
               <button class="btn btn--primary" onclick="generateAiPlan()">Generate AI Daily Plan</button>
               <button class="btn btn--success" onclick="approveAllAi()">Approve All Proposed</button>
             </div>
-            <div class="row">
-              <input id="tTitle" class="field" placeholder="Task title (e.g. Math Quiz)" />
-              <input id="tQ" class="field" placeholder="Quiz question (optional)" />
-              <input id="tA" class="field" placeholder="Expected answer (optional)" />
-              <button class="btn" onclick="createCustomTask()">Assign Task</button>
+            <div class="surface-well stack" style="padding:12px;">
+              <div class="section-label">Structured Task Planner</div>
+              <div class="row">
+                <input id="tTitle" class="field" style="flex:2;min-width:180px;" placeholder="Task title (e.g. Fractions Practice)" />
+                <select id="tCategory" class="field" style="max-width:140px;">
+                  <option value="math">Math</option>
+                  <option value="reading">Reading</option>
+                  <option value="science">Science</option>
+                  <option value="coding">Coding</option>
+                  <option value="chores">Chores</option>
+                  <option value="general" selected>General</option>
+                </select>
+                <select id="tDifficulty" class="field" style="max-width:130px;">
+                  <option value="easy">Easy</option>
+                  <option value="medium" selected>Medium</option>
+                  <option value="hard">Hard</option>
+                </select>
+              </div>
+              <div class="row">
+                <input id="tDesc" class="field" style="flex:2;min-width:200px;" placeholder="Task description (what the child will do)" />
+                <input id="tObjective" class="field" style="flex:2;min-width:200px;" placeholder="Learning objective (measurable goal)" />
+              </div>
+              <div class="row">
+                <input id="tInstructions" class="field" style="flex:2;min-width:220px;" placeholder="Step-by-step instructions for child" />
+                <input id="tDuration" class="field" type="number" min="5" max="120" value="15" style="max-width:120px;" title="Expected minutes" placeholder="Mins" />
+                <input id="tPoints" class="field" type="number" min="5" max="200" value="20" style="max-width:110px;" title="Points reward" placeholder="Pts" />
+              </div>
+              <div class="row">
+                <select id="tVerif" class="field" style="max-width:170px;">
+                  <option value="parent">Parent Review</option>
+                  <option value="photo">Photo Evidence</option>
+                  <option value="auto">Auto-Graded Quiz</option>
+                </select>
+                <input id="tDueDate" class="field" type="date" style="max-width:170px;" title="Optional due date" />
+                <input id="tQ" class="field" placeholder="Quiz question (optional)" />
+                <input id="tA" class="field" placeholder="Expected answer (optional)" />
+                <button class="btn btn--primary" onclick="createCustomTask()">Assign Task</button>
+              </div>
             </div>
             <div id="pendingSubsBox"></div>
             <div id="parentTasksList"></div>
@@ -351,7 +384,10 @@
 
         <div class="surface-well">
           <div class="row" style="justify-content:space-between;margin-bottom:var(--space-xs);">
-            <div class="section-label" style="margin:0;">Bidirectional Voice Assistant</div>
+            <div class="row" style="gap:8px;align-items:center;">
+              <div class="section-label" style="margin:0;">Bidirectional Voice Assistant</div>
+              <span id="voiceStateBadge" class="status-chip">Ready</span>
+            </div>
             <label class="muted" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
               <input id="voiceHandsFree" type="checkbox" checked /> Auto-listen
             </label>
@@ -359,6 +395,7 @@
           <div id="voiceChatThread" class="chat-thread"></div>
           <div class="row" style="margin-bottom: var(--space-xs);">
             <button id="voiceMicBtn" class="btn btn--primary" onclick="toggleVoiceConversation()">Talk (Mic)</button>
+            <button id="voiceReplayBtn" class="btn" onclick="replayLastVoice()" style="display:none;">Replay</button>
             <input id="voiceTextInput" class="field" placeholder="Or type what you want to say..." onkeydown="if(event.key==='Enter') sendVoiceText()" />
             <button class="btn" onclick="sendVoiceText()">Speak</button>
             <button class="btn" onclick="sendPostCall(false)">End Safe</button>
@@ -428,6 +465,7 @@
 
   <script>
     let parentToken = localStorage.getItem('yazh_parent_token') || '';
+    let parentRefreshToken = localStorage.getItem('yazh_parent_refresh_token') || '';
     let parentEventSource = null;
     let childToken = localStorage.getItem('yazh_child_token') || '';
     let childDeviceChildId = localStorage.getItem('yazh_child_id') || '';
@@ -479,14 +517,44 @@
       document.getElementById('celebrateModal').classList.remove('open');
     }
 
+    async function refreshParentSession() {
+      if (!parentRefreshToken) return false;
+      try {
+        const res = await fetch('/api/v1/auth/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: parentRefreshToken }),
+        });
+        if (!res.ok) return false;
+        const data = await res.json().catch(() => ({}));
+        if (!data.access_token) return false;
+        parentToken = data.access_token;
+        localStorage.setItem('yazh_parent_token', parentToken);
+        if (data.refresh_token) {
+          parentRefreshToken = data.refresh_token;
+          localStorage.setItem('yazh_parent_refresh_token', parentRefreshToken);
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
     async function api(path, method = 'GET', body = null, token = parentToken) {
       const headers = { 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
-      const res = await fetch(path, {
+      let res = await fetch(path, {
         method,
         headers,
         body: body ? JSON.stringify(body) : null,
       });
+      if (res.status === 401 && token && token === parentToken) {
+        const renewed = await refreshParentSession();
+        if (renewed) {
+          headers['Authorization'] = `Bearer ${parentToken}`;
+          res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : null });
+        }
+      }
       if (res.status === 401 && token && token === parentToken) {
         parentLogout();
         throw new Error('Session expired, please sign in again');
@@ -600,7 +668,9 @@
         const payload = mode === 'register' ? { email, password, display_name } : { email, password, mfa_code };
         const res = await api(path, 'POST', payload, '');
         parentToken = res.access_token;
+        parentRefreshToken = res.refresh_token || '';
         localStorage.setItem('yazh_parent_token', parentToken);
+        if (parentRefreshToken) localStorage.setItem('yazh_parent_refresh_token', parentRefreshToken);
         toast(mode === 'register' ? 'Parent account created' : 'Signed in');
         renderParentState();
       } catch (e) { toast(e.message); }
@@ -608,8 +678,10 @@
 
     function parentLogout() {
       parentToken = '';
+      parentRefreshToken = '';
       if (parentEventSource) { parentEventSource.close(); parentEventSource = null; }
       localStorage.removeItem('yazh_parent_token');
+      localStorage.removeItem('yazh_parent_refresh_token');
       renderParentState();
     }
 
@@ -738,13 +810,30 @@
         const tList = document.getElementById('parentTasksList');
         tList.innerHTML = tasks.length ? '' : '<div class="empty-state muted">No tasks yet. Generate an AI plan or assign one above.</div>';
         tasks.forEach(t => {
-          const approveBtn = t.status === 'proposed'
-            ? `<button class="btn btn--success" onclick="approveSingleTask('${esc(t.id)}')">Approve</button>`
-            : '';
-          tList.innerHTML += `<div class="list-row">
-            <div><strong>${esc(t.title)}</strong> (${t.points} pts) <span class="status-chip">${esc(t.status)}</span> <span class="muted">${esc(t.source)}/${esc(t.category)}</span></div>
-            <div class="row">${approveBtn}<button class="btn" onclick="deleteTask('${esc(t.id)}')">Delete</button></div>
-          </div>`;
+          if (t.status === 'proposed') {
+            tList.innerHTML += `<div class="list-row" style="display:block;">
+              <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+                <span class="status-chip warn">AI Proposed</span>
+                <span class="muted">${esc(t.source)} / ${esc(t.category)}</span>
+              </div>
+              <div class="row" style="margin-bottom:6px;">
+                <input id="ed-title-${esc(t.id)}" class="field" style="flex:2;min-width:180px;" value="${esc(t.title)}" />
+                <input id="ed-pts-${esc(t.id)}" class="field" type="number" min="5" max="200" style="max-width:95px;" value="${t.points}" />
+                <input id="ed-cat-${esc(t.id)}" class="field" style="max-width:115px;" value="${esc(t.category)}" />
+              </div>
+              <textarea id="ed-desc-${esc(t.id)}" class="field" rows="2" style="width:100%;margin-bottom:6px;">${esc(t.description || '')}</textarea>
+              <div class="row">
+                <button class="btn btn--success" onclick="saveAndApproveTask('${esc(t.id)}')">Save &amp; Approve</button>
+                <button class="btn" onclick="deleteTask('${esc(t.id)}')">Delete</button>
+              </div>
+            </div>`;
+          } else {
+            const dueTxt = t.due_date ? ` · Due ${String(t.due_date).slice(0, 10)}` : '';
+            tList.innerHTML += `<div class="list-row">
+              <div><strong>${esc(t.title)}</strong> (+${t.points} pts) <span class="status-chip">${esc(t.status)}</span> <span class="muted">${esc(t.source)}/${esc(t.category)}${dueTxt}</span></div>
+              <div class="row"><button class="btn" onclick="deleteTask('${esc(t.id)}')">Delete</button></div>
+            </div>`;
+          }
         });
 
         currentApps = apps;
@@ -895,9 +984,15 @@
 
     async function fetchDecryptedEvidence(taskId, key, forceDownload = false) {
       const q = forceDownload ? '?download=1' : '';
-      const res = await fetch(`/api/v1/tasks/${encodeURIComponent(taskId)}/evidence/${encodeURIComponent(key)}${q}`, {
-        headers: { 'Authorization': `Bearer ${parentToken}` }
-      });
+      const url = `/api/v1/tasks/${encodeURIComponent(taskId)}/evidence/${encodeURIComponent(key)}${q}`;
+      let res = await fetch(url, { headers: { 'Authorization': `Bearer ${parentToken}` } });
+      if (res.status === 401 && (await refreshParentSession())) {
+        res = await fetch(url, { headers: { 'Authorization': `Bearer ${parentToken}` } });
+      }
+      if (res.status === 401) {
+        parentLogout();
+        throw new Error('Session expired, please sign in again to view evidence');
+      }
       if (!res.ok) throw new Error(`Failed to decrypt evidence (${res.status})`);
       const blob = await res.blob();
       const ctype = (res.headers.get('content-type') || blob.type || '').toLowerCase();
@@ -1045,18 +1140,60 @@
       } catch (e) { toast(e.message); }
     }
 
+    async function saveAndApproveTask(taskId) {
+      try {
+        const title = (document.getElementById(`ed-title-${taskId}`)?.value || '').trim();
+        const points = parseInt(document.getElementById(`ed-pts-${taskId}`)?.value || '20', 10) || 20;
+        const category = (document.getElementById(`ed-cat-${taskId}`)?.value || 'general').trim() || 'general';
+        const description = (document.getElementById(`ed-desc-${taskId}`)?.value || '').trim();
+        await api(`/api/v1/tasks/${taskId}`, 'PATCH', {
+          title: title || undefined,
+          points,
+          category,
+          description: description || undefined,
+          status: 'approved',
+        });
+        toast('Task saved & approved');
+        await refreshParentChild();
+        if (childToken) await loadChildTasks();
+      } catch (e) { toast(e.message); }
+    }
+
     async function createCustomTask() {
       try {
-        const title = document.getElementById('tTitle').value || 'Quick Quiz';
+        const title = document.getElementById('tTitle').value.trim() || 'Quick Quiz';
+        const category = document.getElementById('tCategory')?.value || 'general';
+        const difficulty = document.getElementById('tDifficulty')?.value || 'medium';
+        const desc = (document.getElementById('tDesc')?.value || '').trim();
+        const obj = (document.getElementById('tObjective')?.value || '').trim();
+        const instr = (document.getElementById('tInstructions')?.value || '').trim();
+        const mins = parseInt(document.getElementById('tDuration')?.value || '15', 10) || 15;
+        const points = parseInt(document.getElementById('tPoints')?.value || '20', 10) || 20;
+        let verification_type = document.getElementById('tVerif')?.value || 'parent';
+        const dueRaw = (document.getElementById('tDueDate')?.value || '').trim();
         const q = document.getElementById('tQ').value.trim();
         const a = document.getElementById('tA').value.trim();
+        if (q && a) verification_type = 'auto';
+
+        const parts = [];
+        if (desc) parts.push(desc);
+        if (obj) parts.push(`Objective: ${obj}`);
+        if (instr) parts.push(`Instructions: ${instr}`);
+        parts.push(`Difficulty: ${difficulty} | Est. Time: ${mins} mins | Evidence: ${verification_type}`);
+
         await api(`/api/v1/children/${selectedChildId()}/tasks`, 'POST', {
           title,
-          verification_type: q && a ? 'auto' : 'parent',
-          points: 20,
+          description: parts.join('\n'),
+          category,
+          verification_type,
+          points,
+          due_date: dueRaw || null,
           questions: q && a ? [{ prompt: q, options: [], correct_answer: a }] : [],
         });
         document.getElementById('tTitle').value = '';
+        if (document.getElementById('tDesc')) document.getElementById('tDesc').value = '';
+        if (document.getElementById('tObjective')) document.getElementById('tObjective').value = '';
+        if (document.getElementById('tInstructions')) document.getElementById('tInstructions').value = '';
         document.getElementById('tQ').value = '';
         document.getElementById('tA').value = '';
         toast('Task assigned');
@@ -1293,9 +1430,46 @@
       }
     }
 
+    function setVoiceState(label) {
+      const el = document.getElementById('voiceStateBadge');
+      if (el) el.textContent = label;
+    }
+
+    async function playVoiceAudioOrSpeech(audioBase64, audioMime, replyText, onDone = null) {
+      if (audioBase64) {
+        try {
+          if (window._yazhAudio) { window._yazhAudio.pause(); }
+          const audio = new Audio(`data:${audioMime || 'audio/mpeg'};base64,${audioBase64}`);
+          window._yazhAudio = audio;
+          setVoiceState('Speaking (ElevenLabs)');
+          audio.onended = () => { setVoiceState('Ready'); if (onDone) onDone(); };
+          await audio.play();
+          return;
+        } catch {
+          // Fall through to browser speech synthesis if audio playback is blocked
+        }
+      }
+      if ('speechSynthesis' in window && replyText) {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(replyText);
+        setVoiceState('Speaking (Browser Speech)');
+        utter.onend = () => { setVoiceState('Ready'); if (onDone) onDone(); };
+        window.speechSynthesis.speak(utter);
+      } else {
+        setVoiceState('Ready');
+        if (onDone) onDone();
+      }
+    }
+
+    function replayLastVoice() {
+      if (!window._lastVoiceReplyText && !window._lastVoiceAudioB64) return;
+      playVoiceAudioOrSpeech(window._lastVoiceAudioB64, window._lastVoiceAudioMime, window._lastVoiceReplyText);
+    }
+
     async function processVoiceTurn(userText, spokenMode = true) {
       if (!childDeviceChildId || !childToken) return toast('Pair child device first', 'err');
       try {
+        setVoiceState('Thinking...');
         if (!activeConversationId) {
           const s = await api(`/api/v1/children/${childDeviceChildId}/voice/session`, 'POST', {}, childToken);
           activeConversationId = s.conversation_id;
@@ -1314,6 +1488,11 @@
         activeConversationId = res.conversation_id;
         voiceHistory.push({ role: 'assistant', text: res.reply_text, flagged: res.flagged_safety });
         renderChatThread('voiceChatThread', voiceHistory);
+        window._lastVoiceAudioB64 = res.audio_base64 || '';
+        window._lastVoiceAudioMime = res.audio_mime || 'audio/mpeg';
+        window._lastVoiceReplyText = res.reply_text || '';
+        const replayBtn = document.getElementById('voiceReplayBtn');
+        if (replayBtn) replayBtn.style.display = '';
         const modeTxt = res.voice_provider === 'elevenlabs_tts'
           ? 'ElevenLabs Voice Buddy'
           : (window._voiceModeLabel || 'Browser Speech (Local Buddy)');
@@ -1334,25 +1513,9 @@
             startSpeechListening();
           }
         };
-        if (res.audio_base64) {
-          try {
-            if (window._yazhAudio) { window._yazhAudio.pause(); }
-            const audio = new Audio(`data:${res.audio_mime || 'audio/mpeg'};base64,${res.audio_base64}`);
-            window._yazhAudio = audio;
-            audio.onended = resumeHandsFree;
-            await audio.play();
-            return;
-          } catch {
-            // Fall through to browser speech synthesis if audio playback is blocked
-          }
-        }
-        if ('speechSynthesis' in window) {
-          window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(res.reply_text);
-          utter.onend = resumeHandsFree;
-          window.speechSynthesis.speak(utter);
-        }
+        await playVoiceAudioOrSpeech(res.audio_base64, res.audio_mime, res.reply_text, resumeHandsFree);
       } catch (e) {
+        setVoiceState('Ready');
         toast(e.message, 'err');
       }
     }
@@ -1360,6 +1523,7 @@
     function startSpeechListening() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) {
+        setVoiceState('Type Mode');
         document.getElementById('voiceTesterLog').textContent = 'Browser mic not available here; type your message below and click Speak.';
         return;
       }
@@ -1371,6 +1535,7 @@
       speechRec.interimResults = false;
       speechRec.maxAlternatives = 1;
       voiceListening = true;
+      setVoiceState('Listening...');
       document.getElementById('voiceMicBtn').textContent = 'Listening...';
       document.getElementById('voiceTesterLog').textContent = 'Listening... speak your question or quiz answer.';
       speechRec.onresult = async (ev) => {
@@ -1378,10 +1543,18 @@
         voiceListening = false;
         document.getElementById('voiceMicBtn').textContent = 'Talk (Mic)';
         if (heard.trim()) await processVoiceTurn(heard.trim(), true);
+        else setVoiceState('Ready');
       };
-      speechRec.onerror = () => {
+      speechRec.onerror = (ev) => {
         voiceListening = false;
         document.getElementById('voiceMicBtn').textContent = 'Talk (Mic)';
+        const errType = ev?.error || 'unknown';
+        if (errType === 'not-allowed' || errType === 'service-not-allowed') {
+          setVoiceState('Mic Denied');
+          document.getElementById('voiceTesterLog').textContent = 'Microphone permission denied. Allow mic access or type below.';
+        } else {
+          setVoiceState('Ready');
+        }
       };
       speechRec.onend = () => {
         voiceListening = false;
@@ -1473,6 +1646,34 @@
       return openEvidenceEl(btn);
     }
 
+    function parseTaskDetails(t) {
+      const raw = (t.description || '').split('\n').map(s => s.trim()).filter(Boolean);
+      let summary = '';
+      let objective = '';
+      let instructions = '';
+      let meta = '';
+      raw.forEach(line => {
+        if (line.startsWith('Objective:')) objective = line.replace(/^Objective:\s*/, '');
+        else if (line.startsWith('Instructions:')) instructions = line.replace(/^Instructions:\s*/, '');
+        else if (line.startsWith('Difficulty:') || line.includes('Est. Time:')) meta = line;
+        else summary = summary ? `${summary} ${line}` : line;
+      });
+      const verifMap = {
+        photo: 'Photo or PDF upload required',
+        auto: 'Auto-graded quiz answer',
+        parent: 'Parent review / summary',
+        device: 'Device check-in',
+      };
+      return {
+        summary,
+        objective,
+        instructions,
+        meta,
+        evidenceReq: verifMap[t.verification_type] || 'Summary or file',
+        dueTxt: t.due_date ? String(t.due_date).slice(0, 10) : '',
+      };
+    }
+
     async function loadChildTasks() {
       try {
         const tasks = await api(`/api/v1/children/${childDeviceChildId}/tasks`, 'GET', null, childToken);
@@ -1480,18 +1681,22 @@
         box.innerHTML = tasks.length ? '' : '<div class="empty-state muted">No approved tasks yet.</div>';
         tasks.forEach(t => {
           const q = t.questions && t.questions.length ? t.questions[0] : null;
-          const descHtml = t.description ? `<div class="muted" style="margin-top:4px;">${esc(t.description)}</div>` : '';
-          const qPrompt = q ? `<div class="muted" style="margin-top:4px;"><strong>Question: ${esc(q.prompt)}</strong></div>` : '';
+          const info = parseTaskDetails(t);
+          const metaLine = [info.meta, info.dueTxt ? `Due: ${info.dueTxt}` : ''].filter(Boolean).join(' · ');
+          const qPrompt = q ? `<div style="margin-top:6px;"><strong>Question:</strong> ${esc(q.prompt)}</div>` : '';
           const optsHtml = (q && Array.isArray(q.options) && q.options.length)
             ? `<div class="mood-grid" style="margin-top:6px;">${q.options.map(o => `<button type="button" class="mood-btn" data-task="${esc(t.id)}" data-opt="${esc(o)}" onclick="pickQuizOptionEl(this)">${esc(o)}</button>`).join('')}</div>`
             : '';
           const canSubmit = t.status === 'approved' || t.status === 'in_progress';
-          box.innerHTML += `<div class="list-row" style="display:block;">
-            <div class="row" style="justify-content:space-between;">
-              <strong>${esc(t.title)} (+${t.points} pts)</strong>
-              <span class="status-chip">${esc(t.status)}</span>
+          box.innerHTML += `<div class="list-row" style="display:block;padding:14px;">
+            <div class="row" style="justify-content:space-between;align-items:center;">
+              <div><strong>${esc(t.title)}</strong> <span class="muted">(${esc(t.category || 'general')})</span></div>
+              <div class="row" style="gap:6px;"><span class="status-chip ok">+${t.points} pts</span><span class="status-chip">${esc(t.status)}</span></div>
             </div>
-            ${descHtml}
+            ${info.summary ? `<div style="margin-top:6px;"><strong>What to do:</strong> ${esc(info.summary)}</div>` : ''}
+            ${info.objective ? `<div class="muted" style="margin-top:4px;"><strong>Goal:</strong> ${esc(info.objective)}</div>` : ''}
+            ${info.instructions ? `<div class="muted" style="margin-top:4px;"><strong>Steps:</strong> ${esc(info.instructions)}</div>` : ''}
+            <div class="muted" style="margin-top:4px;"><strong>Submit:</strong> ${esc(info.evidenceReq)}${metaLine ? ` · ${esc(metaLine)}` : ''}</div>
             ${qPrompt}
             ${optsHtml}
             ${canSubmit ? `<div class="row" style="margin-top:8px;">
