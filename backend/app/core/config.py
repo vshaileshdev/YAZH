@@ -1,6 +1,10 @@
 from functools import lru_cache
+from pathlib import Path
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_BACKEND_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 
 class Settings(BaseSettings):
@@ -41,6 +45,7 @@ class Settings(BaseSettings):
     emergent_base_url: str = "https://integrations.emergentagent.com/llm"
     emergent_model: str = "gemini-2.5-flash"
     emergent_timeout_secs: float = 12.0
+    gemini_api_key: str = ""
     llm_api_key: str = ""
     llm_model: str = "gemini-2.5-flash"
     llm_fallback_model: str = "gemini-2.0-flash-lite"
@@ -53,7 +58,21 @@ class Settings(BaseSettings):
             return self.llm_api_key.strip()
         return key
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    @property
+    def resolved_gemini_key(self) -> str:
+        key = (self.gemini_api_key or "").strip()
+        if key:
+            return key
+        fb = (self.llm_api_key or "").strip()
+        if fb and not fb.startswith(("sk-emergent-", "sk-or-")):
+            return fb
+        return ""
+
+    model_config = SettingsConfigDict(
+        env_file=str(_BACKEND_ENV_FILE) if _BACKEND_ENV_FILE.exists() else ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
 
 @lru_cache

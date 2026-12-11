@@ -1,7 +1,11 @@
 package com.yazh.parent.ui
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
@@ -73,6 +77,8 @@ fun ParentAppRoot(store: ParentSessionStore) {
     var apps by remember { mutableStateOf<List<RestrictedAppDto>>(emptyList()) }
     var tasks by remember { mutableStateOf<List<TaskDto>>(emptyList()) }
     var alerts by remember { mutableStateOf<List<SafetyEventDto>>(emptyList()) }
+    var notifications by remember { mutableStateOf<List<ParentNotificationDto>>(emptyList()) }
+    var unreadNotifs by remember { mutableIntStateOf(0) }
     var pendingSubs by remember { mutableStateOf<List<PendingSubmissionItem>>(emptyList()) }
     var rewardRule by remember { mutableStateOf<RewardRuleDto?>(null) }
     var weeklyReport by remember { mutableStateOf<WeeklyReportResponse?>(null) }
@@ -86,6 +92,7 @@ fun ParentAppRoot(store: ParentSessionStore) {
     var bedtimeStartInput by remember { mutableStateOf("21:00:00") }
     var bedtimeEndInput by remember { mutableStateOf("07:00:00") }
     var pairingCode by remember { mutableStateOf<String?>(null) }
+    var pairingQrBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var activeTab by remember { mutableIntStateOf(0) }
 
     var newChildName by remember { mutableStateOf("") }
@@ -101,6 +108,11 @@ fun ParentAppRoot(store: ParentSessionStore) {
             apps = api.getRestrictedApps(child.id)
             tasks = api.listTasks(child.id)
             alerts = api.listSafetyEvents(child.id)
+            runCatching {
+                val nr = api.listParentNotifications()
+                notifications = nr.notifications
+                unreadNotifs = nr.unreadCount
+            }
             pendingSubs = api.listPendingSubmissions(child.id)
             weeklyReport = api.getWeeklyReport(child.id)
             familyMembers = api.listFamilyMembers(child.id)
@@ -160,11 +172,12 @@ fun ParentAppRoot(store: ParentSessionStore) {
         bottomBar = {
             if (loggedIn && selectedChild != null) {
                 NavigationBar(containerColor = SqueezeTokens.Paper3) {
+                    val unreviewedAlerts = alerts.count { !it.reviewed } + unreadNotifs
                     val navItems = listOf(
                         "Control" to Icons.Rounded.Lock,
                         "Apps" to Icons.Rounded.Apps,
                         "Tasks" to Icons.Rounded.Checklist,
-                        "Alerts" to Icons.Rounded.Warning,
+                        (if (unreviewedAlerts > 0) "Alerts ($unreviewedAlerts)" else "Alerts") to Icons.Rounded.Warning,
                         "Reports" to Icons.Rounded.BarChart,
                     )
                     navItems.forEachIndexed { idx, (label, icon) ->
@@ -430,14 +443,29 @@ fun ParentAppRoot(store: ParentSessionStore) {
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text("Device pairing", style = MaterialTheme.typography.titleMedium)
-                                SqueezeOutlineButton("Generate Code", onClick = {
+                                SqueezeOutlineButton("Generate QR & Code", onClick = {
                                     scope.launch {
-                                        pairingCode = store.createApiClient().createPairingCode(child.id).code
+                                        runCatching {
+                                            val resp = store.createApiClient().createPairingCode(child.id)
+                                            pairingCode = resp.code
+                                            val payload = resp.qrPayload.ifBlank { "yazh://pair?code=${resp.code}" }
+                                            pairingQrBitmap = renderQrBitmap(payload)
+                                        }.onFailure {
+                                            showNotice("Pairing code failed: ${it.message}", isError = true)
+                                        }
                                     }
                                 })
                             }
                             pairingCode?.let {
                                 Text("Code for child phone: $it", style = MaterialTheme.typography.headlineSmall, color = SqueezeTokens.Accent)
+                                Text("Scan this QR code from the Child App or enter the 6-char code.", color = SqueezeTokens.Muted)
+                            }
+                            pairingQrBitmap?.let { qrBmp ->
+                                Image(
+                                    bitmap = qrBmp,
+                                    contentDescription = "Pairing QR Code",
+                                    modifier = Modifier.size(190.dp).padding(top = 6.dp),
+                                )
                             }
                         }
 
@@ -667,13 +695,59 @@ fun ParentAppRoot(store: ParentSessionStore) {
                     }
 
                     3 -> {
-                        if (alerts.isEmpty()) {
-                            SqueezeTile {
-                                Text("No safety or tamper alerts", style = MaterialTheme.typography.titleMedium)
-                                Text("Device tamper attempts and voice safety flags appear here.", color = SqueezeTokens.Muted)
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (notifications.isNotEmpty()) {
+                                item {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text("Parent Notifications ($unreadNotifs unread)", style = MaterialTheme.typography.titleMedium)
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                runCatching { store.createApiClient().markAllNotificationsRead() }
+                                                loadChildDetails(child)
+                                            }
+                                        }) { Text("Mark All Read") }
+                                    }
+                                }
+                                items(notifications.take(20)) { n ->
+                                    SqueezeTile(sunk = !n.isRead) {
+                                        Text("${n.eventType} · ${n.title}", style = MaterialTheme.typography.titleMedium, color = SqueezeTokens.Accent)
+                                        Text(n.message, style = MaterialTheme.typography.bodyMedium)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            SqueezePrimaryButton("Open", onClick = {
+                                                scope.launch {
+                                                    runCatching { store.createApiClient().markNotificationRead(n.id) }
+                                                    activeTab = when (n.eventType) {
+                                                        "task_submitted", "evidence_uploaded" -> 2
+                                                        "safety_alert" -> 3
+                                                        else -> 0
+                                                    }
+                                                    loadChildDetails(child)
+                                                }
+                                            })
+                                            if (!n.isRead) {
+                                                SqueezeOutlineButton("Mark Read", onClick = {
+                                                    scope.launch {
+                                                        runCatching { store.createApiClient().markNotificationRead(n.id) }
+                                                        loadChildDetails(child)
+                                                    }
+                                                })
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                        } else {
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (alerts.isEmpty() && notifications.isEmpty()) {
+                                item {
+                                    SqueezeTile {
+                                        Text("No notifications or alerts", style = MaterialTheme.typography.titleMedium)
+                                        Text("Task submissions, evidence uploads, and tamper alerts appear here.", color = SqueezeTokens.Muted)
+                                    }
+                                }
+                            } else {
                                 items(alerts) { a ->
                                     SqueezeTile(sunk = !a.reviewed) {
                                         Text("${a.severity} · ${a.source}", style = MaterialTheme.typography.titleMedium, color = SqueezeTokens.Accent)
@@ -816,3 +890,14 @@ fun ParentAppRoot(store: ParentSessionStore) {
         }
     }
 }
+
+private fun renderQrBitmap(payload: String, sizePx: Int = 480): ImageBitmap? = runCatching {
+    val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, sizePx, sizePx)
+    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    for (x in 0 until sizePx) {
+        for (y in 0 until sizePx) {
+            bmp.setPixel(x, y, if (matrix[x, y]) AndroidColor.BLACK else AndroidColor.WHITE)
+        }
+    }
+    bmp.asImageBitmap()
+}.getOrNull()

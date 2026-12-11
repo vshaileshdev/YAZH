@@ -20,8 +20,8 @@ YAZH replaces rigid screen-time conflicts with an **earn-to-unlock** learning lo
 | **OpenAPI / Swagger UI** | https://yazh-web-api.onrender.com/docs | Interactive REST API explorer |
 | **GitHub Repository** | https://github.com/vshaileshdev/YAZH | Synchronized codebase with visible architecture diagram (`docs/architecture.md`) |
 | **Demo Walkthrough Video** | `DEMO_VIDEO/YAZH_HACKATHON_DEMO.mp4` *(local package)* | Genuine Edge browser E2E walkthrough (`1280×720`, `28.44s`, `0` console errors) |
-| **Prebuilt Parent APK** | https://yazh-web-api.onrender.com/downloads/parent-app.apk | Signed release APK (`application/vnd.android.package-archive`) |
-| **Prebuilt Child APK** | https://yazh-web-api.onrender.com/downloads/child-app.apk | Signed release APK (`application/vnd.android.package-archive`) |
+| **Prebuilt Parent APK** | https://yazh-web-api.onrender.com/downloads/parent-app.apk | Signed release APK `v0.3.0` (`application/vnd.android.package-archive`) |
+| **Prebuilt Child APK** | https://yazh-web-api.onrender.com/downloads/child-app.apk | Signed release APK `v0.3.0` (`application/vnd.android.package-archive`, CameraX QR scanner + ElevenLabs playback) |
 
 ### Judge Test Credentials & Implemented Roles
 
@@ -303,12 +303,23 @@ python -m compileall -q app tests
 
 | Group | Key Endpoints |
 |---|---|
-| **Auth & Status** | `POST /api/v1/auth/register`, `login`, `refresh`, `pair-device`, `mfa/setup`, `mfa/verify`, `GET /api/v1/auth/pqc-status`, `GET /api/v1/auth/voice-status` |
-| **Children & Wellbeing** | `POST/GET /api/v1/children`, `pairing-code`, `overview`, `moods`, `gamification`, `leaderboard`, `reports/weekly`, `consents`, `export`, `DELETE /{id}` |
-| **Tasks & AI** | `POST/GET /children/{id}/tasks`, `ai-plan/generate`, `ai-plan/approve-all`, `POST /tasks/{id}/evidence`, `GET /tasks/{id}/evidence/{key}`, `POST /tasks/{id}/submit`, `POST /submissions/{id}/decision`, `GET /children/{id}/offline-bundle` |
+| **Auth & Status** | `POST /api/v1/auth/register`, `login`, `refresh`, `pair-device`, `mfa/setup`, `mfa/verify`, `GET /api/v1/auth/pqc-status`, `voice-status`, `ai-status`, `media-status` |
+| **Children & Wellbeing** | `POST/GET /api/v1/children`, `pairing-code` (returns 6-char code + QR SVG/payload), `overview`, `moods`, `gamification`, `leaderboard`, `reports/weekly`, `audit-logs`, `consents`, `export`, `DELETE /{id}` |
+| **Notifications** | `GET /api/v1/notifications`, `POST /api/v1/notifications/{id}/read`, `read-all`, `GET /api/v1/notifications/events` (parent SSE) |
+| **Tasks & AI** | `POST/GET /children/{id}/tasks`, `ai-plan/generate`, `ai-plan/approve-all`, `POST /tasks/{id}/evidence`, `GET /tasks/{id}/evidence/{key}?download=1`, `POST /tasks/{id}/submit`, `POST /submissions/{id}/decision`, `GET /children/{id}/offline-bundle` |
 | **Coach & Voice** | `POST /children/{id}/ask`, `GET /api/v1/ai-provider/status`, `voice/session`, `voice/session/{sid}/bind`, `voice/session/{cid}/end`, `voice/turn` |
 | **Device Control** | `POST /children/{id}/remote-lock`, `bonus-unlock`, `unlock-requests`, `PUT/GET /rules`, `apps`, `POST /devices/heartbeat`, `GET /devices/events` (SSE) |
 | **Webhooks** | `POST /api/v1/webhooks/elevenlabs/tool`, `post-call` (requires constant-time `X-Webhook-Secret`) |
+
+---
+
+## Latest Features & Security Architecture
+
+- **ElevenLabs Child Voice Assistant:** `Settings` resolves `backend/.env` by absolute path so `ELEVENLABS_API_KEY` loads regardless of working directory. `/api/v1/children/{id}/voice/turn` synthesizes spoken MP3 replies via ElevenLabs (`eleven_flash_v2_5`) and plays them in Web Audio (`child.html`, `index.html`) and Android `MediaPlayer` (`ChildMainActivity.kt`), falling back cleanly to browser/device speech when credentials are unavailable.
+- **Floating Study Doubt Chat (Gemini / OpenRouter):** Non-obstructive bottom-right floating chat entry point on `/child`, `/console`, and Android Child (`Ask Doubt` FAB) backed by `/api/v1/children/{id}/ask`, supporting `GEMINI_API_KEY`, `LLM_API_KEY` (OpenRouter), and `EMERGENT_API_KEY` with follow-up context retention, child-safety output filtering, and honest provider badges via `/api/v1/auth/ai-status`.
+- **Parent Notifications & Live SSE:** Task submissions, encrypted evidence uploads, screen unlock requests, device pairing, and tamper events generate deduplicated `ParentNotification` records (`parent_notifications`), pushed live over `/api/v1/notifications/events` (SSE) and surfaced with unread counts and direct **Open** navigation in Web & Parent Android.
+- **QR Pairing & Android CameraX/ML Kit Scanner:** `POST /api/v1/children/{id}/pairing-code` generates single-use 15-minute tokens along with `yazh://pair?code=...` QR payloads and SVG/ZXing bitmaps. Android Child App requests `CAMERA` permission and scans QR codes live via CameraX + ML Kit Barcode Scanning (while retaining manual 6-char entry).
+- **Encrypted Evidence at Rest & Viewer:** Uploaded photos (JPEG/PNG/WebP) and PDF proofs are encrypted at rest with Fernet (`AES-128-CBC + HMAC-SHA256`) using `MEDIA_ENCRYPTION_KEY` (fail-closed on malformed keys; never stored in plaintext), and rendered in the Parent Portal via a zoomable image lightbox (`50%–350%`), inline `<iframe>` PDF viewer, and `?download=1` attachment downloads.
 
 ---
 

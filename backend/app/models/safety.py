@@ -71,3 +71,17 @@ class MoodCheckIn(Base):
     note: Mapped[str] = mapped_column(Text, default="", nullable=False)
     logged_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
     points_awarded: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
+class ParentNotification(Base):
+    __tablename__ = "parent_notifications"
+
+    parent_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    child_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("children.id", ondelete="CASCADE"), index=True)
+    event_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    message: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(48), default="", nullable=False)
+    entity_id: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    dedup_key: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    is_read: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

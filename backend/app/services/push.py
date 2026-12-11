@@ -15,13 +15,14 @@ logger = logging.getLogger(__name__)
 
 
 class RealtimeCommandBus:
-    """In-memory pub/sub for instant SSE delivery to connected child devices / PC simulator.
+    """In-memory pub/sub for instant SSE delivery to connected child devices and parent portals.
 
     Note: Process-local only; run Uvicorn with a single worker (--workers 1) unless backed by Redis pub/sub.
     """
 
     def __init__(self) -> None:
         self._subscribers: dict[str, set[asyncio.Queue[dict[str, Any]]]] = defaultdict(set)
+        self._parent_subscribers: dict[str, set[asyncio.Queue[dict[str, Any]]]] = defaultdict(set)
 
     def subscribe(self, device_id: UUID) -> asyncio.Queue[dict[str, Any]]:
         q: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
@@ -35,6 +36,20 @@ class RealtimeCommandBus:
 
     def publish(self, device_id: UUID, event: dict[str, Any]) -> None:
         for q in list(self._subscribers.get(str(device_id), ())):
+            q.put_nowait(event)
+
+    def subscribe_parent(self, parent_id: UUID) -> asyncio.Queue[dict[str, Any]]:
+        q: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        self._parent_subscribers[str(parent_id)].add(q)
+        return q
+
+    def unsubscribe_parent(self, parent_id: UUID, q: asyncio.Queue[dict[str, Any]]) -> None:
+        key = str(parent_id)
+        if key in self._parent_subscribers:
+            self._parent_subscribers[key].discard(q)
+
+    def publish_parent(self, parent_id: UUID, event: dict[str, Any]) -> None:
+        for q in list(self._parent_subscribers.get(str(parent_id), ())):
             q.put_nowait(event)
 
 

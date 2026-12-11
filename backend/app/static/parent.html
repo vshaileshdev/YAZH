@@ -185,7 +185,14 @@
             <div id="parentMoodList" class="muted">No mood check-ins yet.</div>
           </div>
 
-          <div id="tab-alerts" style="display:none;">
+          <div id="tab-alerts" class="stack" style="display:none;">
+            <div class="row" style="justify-content:space-between;">
+              <div class="section-label" style="margin:0;">Parent Notifications</div>
+              <button type="button" class="btn" onclick="markAllNotificationsRead()">Mark All Read</button>
+            </div>
+            <div id="parentNotifsBox" class="muted">No notifications yet.</div>
+            <hr class="rule-divider" />
+            <div class="section-label">Safety &amp; Tamper Alerts</div>
             <div id="parentAlertsList"></div>
           </div>
 
@@ -248,6 +255,7 @@
 
   <script>
     let parentToken = localStorage.getItem('yazh_parent_token') || '';
+    let parentEventSource = null;
     let currentForceLocked = false;
     let currentApps = [];
     let parentWeekOffset = 0;
@@ -393,8 +401,22 @@
 
     function parentLogout() {
       parentToken = '';
+      if (parentEventSource) { parentEventSource.close(); parentEventSource = null; }
       localStorage.removeItem('yazh_parent_token');
       renderParentState();
+    }
+
+    function connectParentNotifications() {
+      if (parentEventSource) { parentEventSource.close(); parentEventSource = null; }
+      if (!parentToken) return;
+      parentEventSource = new EventSource(`/api/v1/notifications/events?token=${encodeURIComponent(parentToken)}`);
+      parentEventSource.addEventListener('notification', async (ev) => {
+        try {
+          const data = JSON.parse(ev.data || '{}');
+          toast(data.title || 'New child activity notification');
+          await refreshParentChild();
+        } catch {}
+      });
     }
 
     async function renderParentState() {
@@ -403,6 +425,7 @@
       document.getElementById('parentDashBox').style.display = logged ? 'block' : 'none';
       document.getElementById('parentLogoutBtn').style.display = logged ? 'inline-flex' : 'none';
       if (!logged) return;
+      connectParentNotifications();
       try {
         const children = await api('/api/v1/children');
         const sel = document.getElementById('childSelect');
@@ -438,7 +461,7 @@
       const cid = selectedChildId();
       if (!cid) return;
       try {
-        const [ov, rules, apps, tasks, pending, alerts, report, members, gamif, leaderboard, auditLogs] = await Promise.all([
+        const [ov, rules, apps, tasks, pending, alerts, report, members, gamif, leaderboard, auditLogs, notifData] = await Promise.all([
           api(`/api/v1/children/${cid}/overview`),
           api(`/api/v1/children/${cid}/rules`),
           api(`/api/v1/children/${cid}/apps`),
@@ -450,6 +473,7 @@
           api(`/api/v1/children/${cid}/gamification?week_offset=${parentWeekOffset}`),
           api(`/api/v1/children/${cid}/leaderboard`),
           api(`/api/v1/children/${cid}/audit-logs`).catch(() => []),
+          api('/api/v1/notifications').catch(() => ({ unread_count: 0, notifications: [] })),
         ]);
         document.getElementById('ovPoints').textContent = ov.points_balance;
         document.getElementById('ovTasks').textContent = `${ov.tasks_completed_today}/${ov.tasks_total_today}`;
@@ -526,7 +550,25 @@
           </div>`;
         });
 
-        document.getElementById('alertCount').textContent = alerts.filter(a => !a.reviewed).length;
+        const notifList = (notifData && Array.isArray(notifData.notifications)) ? notifData.notifications : [];
+        const unreadNotifs = Number((notifData && notifData.unread_count) || 0);
+        document.getElementById('alertCount').textContent = alerts.filter(a => !a.reviewed).length + unreadNotifs;
+        const notifBox = document.getElementById('parentNotifsBox');
+        if (notifBox) {
+          notifBox.innerHTML = notifList.length
+            ? notifList.slice(0, 20).map(n => `<div class="list-row">
+                <div>
+                  <span class="status-chip ${n.is_read ? '' : 'warn'}">${esc(n.event_type)}</span>
+                  <strong>${esc(n.title)}</strong>
+                  <div class="muted">${esc(n.message)}</div>
+                </div>
+                <div class="row">
+                  <button type="button" class="btn btn--primary" onclick="openNotification('${esc(n.id)}','${esc(n.event_type)}')">Open</button>
+                  ${n.is_read ? '' : `<button type="button" class="btn" onclick="markNotificationRead('${esc(n.id)}')">Mark Read</button>`}
+                </div>
+              </div>`).join('')
+            : '<div class="muted">No child activity notifications yet.</div>';
+        }
         const alList = document.getElementById('parentAlertsList');
         alList.innerHTML = alerts.length ? '' : '<div class="empty-state muted">No safety or tamper alerts recorded.</div>';
         alerts.forEach(a => {
@@ -575,8 +617,43 @@
     async function generatePairingCode() {
       try {
         const res = await api(`/api/v1/children/${selectedChildId()}/pairing-code`, 'POST');
-        document.getElementById('pairingBanner').innerHTML = `Pairing Code for Child Device: <strong>${res.code}</strong>`;
+        const qrHtml = res.qr_svg ? `<div class="qr-pairing-svg">${res.qr_svg}</div>` : '';
+        document.getElementById('pairingBanner').innerHTML = `
+          <div class="qr-pairing-card">
+            ${qrHtml}
+            <div>
+              <div><strong>Pairing Code: ${esc(res.code)}</strong></div>
+              <div class="muted">Scan with Child App QR Scanner or enter the 6-character code manually.</div>
+            </div>
+          </div>`;
         toast(`Pairing code ${res.code} generated`);
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function markNotificationRead(id) {
+      try {
+        await api(`/api/v1/notifications/${id}/read`, 'POST');
+        await refreshParentChild();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function markAllNotificationsRead() {
+      try {
+        await api('/api/v1/notifications/read-all', 'POST');
+        toast('Notifications marked read');
+        await refreshParentChild();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function openNotification(id, evType) {
+      try {
+        await api(`/api/v1/notifications/${id}/read`, 'POST').catch(() => {});
+        const targetTab = (evType === 'task_submitted' || evType === 'evidence_uploaded')
+          ? 'tasks'
+          : (evType === 'safety_alert' ? 'alerts' : 'control');
+        const btn = Array.from(document.querySelectorAll('.tab-btn')).find(b => (b.getAttribute('onclick') || '').includes(`'${targetTab}'`));
+        showTab(targetTab, btn);
+        await refreshParentChild();
       } catch (e) { toast(e.message, 'err'); }
     }
 

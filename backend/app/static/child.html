@@ -186,6 +186,27 @@
     </div>
   </div>
 
+  <button id="fabCoachBtn" class="fab-coach-btn" type="button" style="display:none;" onclick="toggleFloatingCoach()">
+    <img src="/static/assets/buddy_mascot.webp" width="24" height="24" style="border-radius:999px;object-fit:cover;" alt="" />
+    <span>Ask Doubt</span>
+  </button>
+
+  <div id="floatingCoachBox" class="fab-coach-drawer" role="dialog" aria-label="Gemini Study Doubt Chat">
+    <div class="row" style="justify-content:space-between;">
+      <strong>Study Doubt Chat</strong>
+      <div class="row">
+        <span id="floatingAiBadge" class="status-chip">AI Checking</span>
+        <button type="button" class="btn" onclick="toggleFloatingCoach()">Close</button>
+      </div>
+    </div>
+    <div id="floatingCoachThread" class="chat-thread" style="max-height:220px;"></div>
+    <div id="floatingCoachStatus" class="muted">Ask a homework or study question anytime.</div>
+    <div class="row">
+      <input id="floatingCoachInput" class="field" placeholder="Type your doubt..." onkeydown="if(event.key==='Enter') askFloatingCoach()" />
+      <button id="floatingCoachSendBtn" type="button" class="btn btn--primary" onclick="askFloatingCoach()">Ask</button>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status"></div>
 
   <script>
@@ -357,12 +378,59 @@
           logEl.textContent = `Voice mode: ${modeTxt}. Tap Talk (Mic) or type to speak.`;
         }
       } catch {}
+      try {
+        const ai = await api('/api/v1/auth/ai-status', 'GET', null, false);
+        const badge = document.getElementById('floatingAiBadge');
+        if (badge) {
+          if (ai.active_mode === 'emergent_live') badge.textContent = 'Emergent AI';
+          else if (ai.fallback_provider === 'gemini') badge.textContent = 'Gemini AI';
+          else if (ai.fallback_provider === 'openrouter') badge.textContent = 'OpenRouter AI';
+          else badge.textContent = 'Offline Helper';
+        }
+      } catch {}
+    }
+
+    function toggleFloatingCoach() {
+      const box = document.getElementById('floatingCoachBox');
+      if (!box) return;
+      box.classList.toggle('open');
+      renderChatThread('floatingCoachThread', coachHistory);
+    }
+
+    async function askFloatingCoach() {
+      if (!childId || !childToken) return;
+      const input = document.getElementById('floatingCoachInput');
+      const statusEl = document.getElementById('floatingCoachStatus');
+      const btn = document.getElementById('floatingCoachSendBtn');
+      const q = (input.value || '').trim();
+      if (!q) return;
+      try {
+        const historyPayload = coachHistory.slice(-6).map(m => ({ role: m.role, text: m.text }));
+        coachHistory.push({ role: 'user', text: q });
+        renderChatThread('floatingCoachThread', coachHistory);
+        renderChatThread('coachChatThread', coachHistory);
+        input.value = '';
+        if (statusEl) statusEl.textContent = 'Thinking...';
+        if (btn) btn.disabled = true;
+        const res = await api(`/api/v1/children/${childId}/ask`, 'POST', { question: q, history: historyPayload });
+        coachHistory.push({ role: 'assistant', text: res.answer, flagged: res.flagged_safety });
+        renderChatThread('floatingCoachThread', coachHistory);
+        renderChatThread('coachChatThread', coachHistory);
+        if (statusEl) statusEl.textContent = res.flagged_safety ? 'Safety filter active' : 'Ready for follow-up questions.';
+      } catch (e) {
+        if (statusEl) statusEl.textContent = e.message || 'Could not reach AI helper';
+        toast(e.message, 'err');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     }
 
     async function renderChildState() {
       const paired = !!childToken;
       document.getElementById('childPairBox').style.display = paired ? 'none' : 'flex';
       document.getElementById('childDashBox').style.display = paired ? 'block' : 'none';
+      const fab = document.getElementById('fabCoachBtn');
+      if (fab) fab.style.display = paired ? 'inline-flex' : 'none';
       const badge = document.getElementById('childStatusBadge');
       badge.textContent = paired ? 'Paired (Live)' : 'Not Paired';
       badge.className = paired ? 'status-chip ok' : 'status-chip warn';

@@ -27,7 +27,10 @@ from app.schemas.common import (
     RefreshTokenRequest,
     TokenPairResponse,
 )
-from app.services.policy import log_audit
+from app.services.llm_provider import get_ai_provider_status
+from app.services.policy import create_parent_notification, log_audit
+from app.services.push import command_bus
+from app.services.storage import get_media_encryption_status
 from app.services.voice import get_voice_provider_status
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -228,6 +231,16 @@ def pair_child_device(body: DevicePairRequest, db: Session = Depends(get_db)):
         entity_id=device.id,
         metadata={"child_id": str(child.id), "is_device_owner": body.is_device_owner},
     )
+    create_parent_notification(
+        db,
+        child_id=child.id,
+        event_type="device_paired",
+        title=f"{child.display_name} paired {body.device_name}",
+        message=f"Device '{body.device_name}' ({body.platform}) connected to {child.display_name}'s profile.",
+        entity_type="device",
+        entity_id=str(device.id),
+        dedup_key=f"pair:{device.id}",
+    )
     db.commit()
     return tokens
 
@@ -236,3 +249,15 @@ def pair_child_device(body: DevicePairRequest, db: Session = Depends(get_db)):
 def voice_provider_status():
     """Return non-secret runtime ElevenLabs / Browser Speech availability."""
     return get_voice_provider_status()
+
+
+@router.get("/ai-status")
+def ai_provider_status():
+    """Return non-secret runtime Emergent / Gemini / OpenRouter availability."""
+    return get_ai_provider_status()
+
+
+@router.get("/media-status")
+def media_encryption_status():
+    """Return non-secret encrypted media storage status."""
+    return get_media_encryption_status()

@@ -419,3 +419,90 @@ def test_pdf_and_webp_evidence_upload_view_download_and_audit_logs():
 
     child_forbidden = client.get(f"/api/v1/children/{child_id}/audit-logs", headers=c_headers)
     assert child_forbidden.status_code == 403
+
+
+def test_qr_pairing_parent_notifications_and_media_encryption_guards(monkeypatch):
+    from cryptography.fernet import Fernet
+    from app.services.storage import _storage_root, get_media_encryption_status
+
+    p_headers, c_headers, child_id = _setup_parent_child()
+
+    # 1. QR pairing code payload + SVG + single-use validation
+    qr_res = client.post(f"/api/v1/children/{child_id}/pairing-code", headers=p_headers)
+    assert qr_res.status_code == 200
+    qr_data = qr_res.json()
+    assert len(qr_data["code"]) == 6
+    assert f"yazh://pair?code={qr_data['code']}" in qr_data["qr_payload"]
+    assert "<svg" in qr_data["qr_svg"]
+
+    # 2. Dedicated MEDIA_ENCRYPTION_KEY verification & fail-closed behavior on invalid key
+    valid_key = Fernet.generate_key().decode("ascii")
+    monkeypatch.setenv("MEDIA_ENCRYPTION_KEY", valid_key)
+    get_settings.cache_clear()
+    st_enc = get_media_encryption_status()
+    assert st_enc["encrypted_at_rest"] is True
+    assert st_enc["dedicated_key_configured"] is True
+
+    task_id = client.post(
+        f"/api/v1/children/{child_id}/tasks",
+        headers=p_headers,
+        json={"title": "Homework Sheet", "category": "learning", "verification_type": "parent", "points": 15},
+    ).json()["id"]
+
+    raw_png = b"\x89PNG\r\n\x1a\n" + (b"SECRET_CHILD_HOMEWORK" * 12)
+    up = client.post(
+        f"/api/v1/tasks/{task_id}/evidence",
+        headers=c_headers,
+        files={"file": ("sheet.png", raw_png, "image/png")},
+    )
+    assert up.status_code == 200
+    obj_key = up.json()["evidence_ref"]
+    on_disk = (_storage_root() / obj_key).read_bytes()
+    assert b"SECRET_CHILD_HOMEWORK" not in on_disk
+    assert not on_disk.startswith(b"\x89PNG")
+
+    # Submit task & verify parent notifications + deduplication + mark-read
+    sub = client.post(
+        f"/api/v1/tasks/{task_id}/submit",
+        headers=c_headers,
+        json={"client_uuid": "notif-sub-1", "evidence_type": "photo", "evidence_ref": obj_key},
+    )
+    assert sub.status_code == 200
+
+    notifs_res = client.get("/api/v1/notifications", headers=p_headers)
+    assert notifs_res.status_code == 200
+    notifs_body = notifs_res.json()
+    assert notifs_body["unread_count"] >= 3  # device_paired + evidence_uploaded + task_submitted
+    ev_types = {n["event_type"] for n in notifs_body["notifications"]}
+    assert {"device_paired", "evidence_uploaded", "task_submitted"}.issubset(ev_types)
+
+    first_id = notifs_body["notifications"][0]["id"]
+    assert client.post(f"/api/v1/notifications/{first_id}/read", headers=p_headers).status_code == 200
+    assert client.post("/api/v1/notifications/read-all", headers=p_headers).status_code == 200
+    assert client.get("/api/v1/notifications", headers=p_headers).json()["unread_count"] == 0
+
+    # Invalid MEDIA_ENCRYPTION_KEY must fail closed, never fall back to plaintext
+    monkeypatch.setenv("MEDIA_ENCRYPTION_KEY", "not-a-valid-fernet-key")
+    get_settings.cache_clear()
+    bad_up = client.post(
+        f"/api/v1/tasks/{task_id}/evidence",
+        headers=c_headers,
+        files={"file": ("bad.png", raw_png, "image/png")},
+    )
+    assert bad_up.status_code == 500 or bad_up.status_code >= 400
+    monkeypatch.delenv("MEDIA_ENCRYPTION_KEY", raising=False)
+    get_settings.cache_clear()
+
+
+def test_ai_status_endpoint_and_gemini_key_resolution(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaTestDummyKey123456")
+    monkeypatch.setenv("LLM_API_KEY", "")
+    monkeypatch.setenv("EMERGENT_API_KEY", "")
+    get_settings.cache_clear()
+    res = client.get("/api/v1/auth/ai-status")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["fallback_provider"] == "gemini"
+    assert body["fallback_configured"] is True
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    get_settings.cache_clear()

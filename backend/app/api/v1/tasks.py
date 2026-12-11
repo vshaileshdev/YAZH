@@ -37,6 +37,7 @@ from app.services.ai_verifier import evaluate_task_submission_with_ai
 from app.services.llm_provider import get_ai_provider_status
 from app.services.policy import (
     append_points,
+    create_parent_notification,
     get_or_create_reward_rule,
     get_points_balance,
     issue_unlock_grant,
@@ -262,6 +263,16 @@ def submit_task(
         balance = entry.balance_after
     else:
         balance = get_points_balance(db, task.child_id)
+        create_parent_notification(
+            db,
+            child_id=task.child_id,
+            event_type="task_submitted",
+            title=f"Review needed: {task.title}",
+            message=f"Submitted ({body.evidence_type}) and waiting for parent approval (+{task.points} pts).",
+            entity_type="submission",
+            entity_id=str(submission.id),
+            dedup_key=f"sub:{submission.id}",
+        )
 
     db.commit()
     return TaskSubmissionResponse(
@@ -338,6 +349,16 @@ def request_unlock(
         app_group=body.app_group,
         bypass_schedule_and_points=False,
         granted_by="earned",
+    )
+    create_parent_notification(
+        db,
+        child_id=child_id,
+        event_type="unlock_requested",
+        title=f"Screen time unlocked ({body.minutes}m)",
+        message=f"Child spent earned points for {body.minutes}m of {body.app_group}.",
+        entity_type="unlock_grant",
+        entity_id=str(grant.id),
+        dedup_key=f"unlock:{grant.id}",
     )
     db.commit()
     db.refresh(grant)
@@ -560,7 +581,21 @@ async def upload_task_evidence(
         ext = "jpg"
         media_type = "image/jpeg"
 
-    object_key = encrypt_and_save_evidence(task.child_id, task.id, raw, ext=ext)
+    try:
+        object_key = encrypt_and_save_evidence(task.child_id, task.id, raw, ext=ext)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    create_parent_notification(
+        db,
+        child_id=task.child_id,
+        event_type="evidence_uploaded",
+        title=f"Evidence uploaded: {task.title}",
+        message=f"Child uploaded an encrypted {ext.upper()} proof for '{task.title}'.",
+        entity_type="task",
+        entity_id=str(task.id),
+        dedup_key=f"ev:{object_key}",
+    )
+    db.commit()
     return {
         "evidence_ref": object_key,
         "encrypted": True,

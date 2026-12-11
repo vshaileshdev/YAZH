@@ -892,6 +892,64 @@
   background: #FFFFFF;
 }
 
+.qr-pairing-card {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  margin-top: var(--space-xs);
+  padding: var(--space-sm);
+  border-radius: var(--radius-well);
+  background: #FFFFFF;
+  border: 1.5px solid rgba(159, 11, 11, 0.18);
+}
+
+.qr-pairing-svg svg {
+  width: 124px;
+  height: 124px;
+  display: block;
+}
+
+.fab-coach-btn {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 2px solid rgba(159, 11, 11, 0.25);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  font-weight: 800;
+  font-size: var(--text-sm);
+  box-shadow: var(--shadow-3d);
+  cursor: pointer;
+}
+
+.fab-coach-drawer {
+  position: fixed;
+  right: 20px;
+  bottom: 76px;
+  width: min(92vw, 360px);
+  max-height: 70vh;
+  z-index: 45;
+  display: none;
+  flex-direction: column;
+  gap: var(--space-xs);
+  background: #FFFFFF;
+  border: 2px solid rgba(159, 11, 11, 0.24);
+  border-radius: var(--radius-card);
+  padding: var(--space-md);
+  box-shadow: var(--shadow-3d);
+}
+
+.fab-coach-drawer.open {
+  display: flex;
+}
+
 @media (max-width: 40rem) {
   .app-header {
     padding: 10px 0;

@@ -44,12 +44,13 @@ def get_ai_provider_status() -> dict[str, Any]:
     settings = get_settings()
     emergent_key = settings.resolved_emergent_key
     emergent_ready = bool(emergent_key)
+    gemini_key = settings.resolved_gemini_key
     fallback_key = settings.llm_api_key.strip()
-    fallback_ready = bool(fallback_key and not fallback_key.startswith("sk-emergent-"))
+    fallback_ready = bool(gemini_key or (fallback_key and not fallback_key.startswith("sk-emergent-")))
     fallback_name = (
-        "openrouter"
-        if fallback_key.startswith("sk-or-")
-        else ("gemini" if fallback_ready else "none")
+        "gemini"
+        if gemini_key
+        else ("openrouter" if fallback_key.startswith("sk-or-") else "none")
     )
     if emergent_ready and _EMERGENT_VERIFIED is True:
         active_mode = "emergent_live"
@@ -195,10 +196,8 @@ def call_llm_chat(
         _EMERGENT_VERIFIED = False
         _EMERGENT_STATUS_NOTE = "request_rejected_or_unreachable"
 
-    # 2. Controlled Fallback: OpenRouter or Google Gemini via LLM_API_KEY
-    if not fallback_key or fallback_key.startswith("sk-emergent-"):
-        return None
-
+    # 2. Controlled Fallback: Google Gemini (GEMINI_API_KEY / LLM_API_KEY) or OpenRouter
+    gemini_key = settings.resolved_gemini_key
     if fallback_key.startswith("sk-or-"):
         models = [model_override] if model_override else [
             settings.llm_model if ("/" in settings.llm_model or settings.llm_model == "openrouter/free") else "openrouter/free",
@@ -231,9 +230,11 @@ def call_llm_chat(
                         return text
                 except Exception:
                     continue
+
+    if not gemini_key:
         return None
 
-    # Google Gemini REST fallback
+    # Google Gemini REST fallback / Study Doubt provider
     system_msgs = [str(m.get("content", "")) for m in messages if m.get("role") == "system"]
     contents = [
         {
@@ -250,10 +251,10 @@ def call_llm_chat(
     if system_msgs:
         payload["system_instruction"] = {"parts": [{"text": "\n".join(system_msgs)}]}
 
-    for model_name in dict.fromkeys(m for m in [settings.llm_model, settings.llm_fallback_model, "gemini-2.0-flash"] if m and "/" not in m):
+    for model_name in dict.fromkeys(m for m in [settings.llm_model, settings.llm_fallback_model, "gemini-2.5-flash", "gemini-2.0-flash"] if m and "/" not in m):
         resp = _post_with_retries(
             f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent",
-            params={"key": fallback_key},
+            params={"key": gemini_key},
             json_body=payload,
             timeout=timeout,
             max_retries=1,

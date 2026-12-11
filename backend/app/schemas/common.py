@@ -68,6 +68,8 @@ class PairingCodeResponse(BaseModel):
     code: str
     child_id: UUID
     expires_at: datetime
+    qr_payload: str = ""
+    qr_svg: str = ""
 
 
 class DevicePairRequest(BaseModel):

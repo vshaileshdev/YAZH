@@ -191,7 +191,14 @@
           </div>
 
           <!-- Tab: Alerts -->
-          <div id="tab-alerts" style="display:none;">
+          <div id="tab-alerts" class="stack" style="display:none;">
+            <div class="row" style="justify-content:space-between;">
+              <div class="section-label" style="margin:0;">Parent Notifications</div>
+              <button type="button" class="btn" onclick="markAllNotificationsRead()">Mark All Read</button>
+            </div>
+            <div id="parentNotifsBox" class="muted">No notifications yet.</div>
+            <hr class="rule-divider" />
+            <div class="section-label">Safety &amp; Tamper Alerts</div>
             <div id="parentAlertsList"></div>
           </div>
 
@@ -396,10 +403,32 @@
     </div>
   </div>
 
+  <button id="fabCoachBtn" class="fab-coach-btn" type="button" style="display:none;" onclick="toggleFloatingCoach()">
+    <img src="/static/assets/buddy_mascot.webp" width="24" height="24" style="border-radius:999px;object-fit:cover;" alt="" />
+    <span>Ask Doubt</span>
+  </button>
+
+  <div id="floatingCoachBox" class="fab-coach-drawer" role="dialog" aria-label="Gemini Study Doubt Chat">
+    <div class="row" style="justify-content:space-between;">
+      <strong>Study Doubt Chat</strong>
+      <div class="row">
+        <span id="floatingAiBadge" class="status-chip">AI Checking</span>
+        <button type="button" class="btn" onclick="toggleFloatingCoach()">Close</button>
+      </div>
+    </div>
+    <div id="floatingCoachThread" class="chat-thread" style="max-height:220px;"></div>
+    <div id="floatingCoachStatus" class="muted">Ask a homework or study question anytime.</div>
+    <div class="row">
+      <input id="floatingCoachInput" class="field" placeholder="Type your doubt..." onkeydown="if(event.key==='Enter') askFloatingCoach()" />
+      <button id="floatingCoachSendBtn" type="button" class="btn btn--primary" onclick="askFloatingCoach()">Ask</button>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status"></div>
 
   <script>
     let parentToken = localStorage.getItem('yazh_parent_token') || '';
+    let parentEventSource = null;
     let childToken = localStorage.getItem('yazh_child_token') || '';
     let childDeviceChildId = localStorage.getItem('yazh_child_id') || '';
     let currentForceLocked = false;
@@ -579,8 +608,22 @@
 
     function parentLogout() {
       parentToken = '';
+      if (parentEventSource) { parentEventSource.close(); parentEventSource = null; }
       localStorage.removeItem('yazh_parent_token');
       renderParentState();
+    }
+
+    function connectParentNotifications() {
+      if (parentEventSource) { parentEventSource.close(); parentEventSource = null; }
+      if (!parentToken) return;
+      parentEventSource = new EventSource(`/api/v1/notifications/events?token=${encodeURIComponent(parentToken)}`);
+      parentEventSource.addEventListener('notification', async (ev) => {
+        try {
+          const data = JSON.parse(ev.data || '{}');
+          toast(data.title || 'New child activity notification');
+          await refreshParentChild();
+        } catch {}
+      });
     }
 
     async function renderParentState() {
@@ -589,6 +632,7 @@
       document.getElementById('parentDashBox').style.display = logged ? 'block' : 'none';
       document.getElementById('parentLogoutBtn').style.display = logged ? 'inline-flex' : 'none';
       if (!logged) return;
+      connectParentNotifications();
       try {
         const children = await api('/api/v1/children');
         const sel = document.getElementById('childSelect');
@@ -624,7 +668,7 @@
       const cid = selectedChildId();
       if (!cid) return;
       try {
-        const [ov, rules, apps, tasks, pending, alerts, report, members, gamif, leaderboard, auditLogs] = await Promise.all([
+        const [ov, rules, apps, tasks, pending, alerts, report, members, gamif, leaderboard, auditLogs, notifData] = await Promise.all([
           api(`/api/v1/children/${cid}/overview`),
           api(`/api/v1/children/${cid}/rules`),
           api(`/api/v1/children/${cid}/apps`),
@@ -636,6 +680,7 @@
           api(`/api/v1/children/${cid}/gamification?week_offset=${parentWeekOffset}`),
           api(`/api/v1/children/${cid}/leaderboard`),
           api(`/api/v1/children/${cid}/audit-logs`).catch(() => []),
+          api('/api/v1/notifications').catch(() => ({ unread_count: 0, notifications: [] })),
         ]);
         document.getElementById('ovPoints').textContent = ov.points_balance;
         document.getElementById('ovTasks').textContent = `${ov.tasks_completed_today}/${ov.tasks_total_today}`;
@@ -712,7 +757,25 @@
           </div>`;
         });
 
-        document.getElementById('alertCount').textContent = alerts.filter(a => !a.reviewed).length;
+        const notifList = (notifData && Array.isArray(notifData.notifications)) ? notifData.notifications : [];
+        const unreadNotifs = Number((notifData && notifData.unread_count) || 0);
+        document.getElementById('alertCount').textContent = alerts.filter(a => !a.reviewed).length + unreadNotifs;
+        const notifBox = document.getElementById('parentNotifsBox');
+        if (notifBox) {
+          notifBox.innerHTML = notifList.length
+            ? notifList.slice(0, 20).map(n => `<div class="list-row">
+                <div>
+                  <span class="status-chip ${n.is_read ? '' : 'warn'}">${esc(n.event_type)}</span>
+                  <strong>${esc(n.title)}</strong>
+                  <div class="muted">${esc(n.message)}</div>
+                </div>
+                <div class="row">
+                  <button type="button" class="btn btn--primary" onclick="openNotification('${esc(n.id)}','${esc(n.event_type)}')">Open</button>
+                  ${n.is_read ? '' : `<button type="button" class="btn" onclick="markNotificationRead('${esc(n.id)}')">Mark Read</button>`}
+                </div>
+              </div>`).join('')
+            : '<div class="muted">No child activity notifications yet.</div>';
+        }
         const alList = document.getElementById('parentAlertsList');
         alList.innerHTML = alerts.length ? '' : '<div class="empty-state muted">No safety or tamper alerts recorded.</div>';
         alerts.forEach(a => {
@@ -911,9 +974,44 @@
     async function generatePairingCode() {
       try {
         const res = await api(`/api/v1/children/${selectedChildId()}/pairing-code`, 'POST');
-        document.getElementById('pairingBanner').innerHTML = `Pairing Code: <strong>${res.code}</strong>`;
+        const qrHtml = res.qr_svg ? `<div class="qr-pairing-svg">${res.qr_svg}</div>` : '';
+        document.getElementById('pairingBanner').innerHTML = `
+          <div class="qr-pairing-card">
+            ${qrHtml}
+            <div>
+              <div><strong>Pairing Code: ${esc(res.code)}</strong></div>
+              <div class="muted">Scan with Child App QR Scanner or enter the 6-character code manually.</div>
+            </div>
+          </div>`;
         document.getElementById('cPairCode').value = res.code;
         toast(`Pairing code ${res.code} generated`);
+      } catch (e) { toast(e.message); }
+    }
+
+    async function markNotificationRead(id) {
+      try {
+        await api(`/api/v1/notifications/${id}/read`, 'POST');
+        await refreshParentChild();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function markAllNotificationsRead() {
+      try {
+        await api('/api/v1/notifications/read-all', 'POST');
+        toast('Notifications marked read');
+        await refreshParentChild();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function openNotification(id, evType) {
+      try {
+        await api(`/api/v1/notifications/${id}/read`, 'POST').catch(() => {});
+        const targetTab = (evType === 'task_submitted' || evType === 'evidence_uploaded')
+          ? 'tasks'
+          : (evType === 'safety_alert' ? 'alerts' : 'control');
+        const btn = Array.from(document.querySelectorAll('.tab-btn')).find(b => (b.getAttribute('onclick') || '').includes(`'${targetTab}'`));
+        showTab(targetTab, btn);
+        await refreshParentChild();
       } catch (e) { toast(e.message); }
     }
 
@@ -1133,12 +1231,59 @@
           logEl.textContent = `Voice mode: ${modeTxt}. Tap Talk (Mic) or type to speak.`;
         }
       } catch {}
+      try {
+        const ai = await api('/api/v1/auth/ai-status', 'GET', null, false);
+        const badge = document.getElementById('floatingAiBadge');
+        if (badge) {
+          if (ai.active_mode === 'emergent_live') badge.textContent = 'Emergent AI';
+          else if (ai.fallback_provider === 'gemini') badge.textContent = 'Gemini AI';
+          else if (ai.fallback_provider === 'openrouter') badge.textContent = 'OpenRouter AI';
+          else badge.textContent = 'Offline Helper';
+        }
+      } catch {}
+    }
+
+    function toggleFloatingCoach() {
+      const box = document.getElementById('floatingCoachBox');
+      if (!box) return;
+      box.classList.toggle('open');
+      renderChatThread('floatingCoachThread', coachHistory);
+    }
+
+    async function askFloatingCoach() {
+      if (!childDeviceChildId || !childToken) return;
+      const input = document.getElementById('floatingCoachInput');
+      const statusEl = document.getElementById('floatingCoachStatus');
+      const btn = document.getElementById('floatingCoachSendBtn');
+      const q = (input.value || '').trim();
+      if (!q) return;
+      try {
+        const historyPayload = coachHistory.slice(-6).map(m => ({ role: m.role, text: m.text }));
+        coachHistory.push({ role: 'user', text: q });
+        renderChatThread('floatingCoachThread', coachHistory);
+        renderChatThread('coachChatThread', coachHistory);
+        input.value = '';
+        if (statusEl) statusEl.textContent = 'Thinking...';
+        if (btn) btn.disabled = true;
+        const res = await api(`/api/v1/children/${childDeviceChildId}/ask`, 'POST', { question: q, history: historyPayload }, childToken);
+        coachHistory.push({ role: 'assistant', text: res.answer, flagged: res.flagged_safety });
+        renderChatThread('floatingCoachThread', coachHistory);
+        renderChatThread('coachChatThread', coachHistory);
+        if (statusEl) statusEl.textContent = res.flagged_safety ? 'Safety filter active' : 'Ready for follow-up questions.';
+      } catch (e) {
+        if (statusEl) statusEl.textContent = e.message || 'Could not reach AI helper';
+        toast(e.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     }
 
     async function renderChildState() {
       const paired = !!childToken;
       document.getElementById('childPairBox').style.display = paired ? 'none' : 'flex';
       document.getElementById('childDashBox').style.display = paired ? 'block' : 'none';
+      const fab = document.getElementById('fabCoachBtn');
+      if (fab) fab.style.display = paired ? 'inline-flex' : 'none';
       const badge = document.getElementById('childStatusBadge');
       badge.textContent = paired ? 'Paired (Live SSE)' : 'Not Paired';
       badge.className = paired ? 'status-chip ok' : 'status-chip warn';

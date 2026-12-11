@@ -1,14 +1,17 @@
 package com.yazh.child.ui
 
+import android.Manifest
 import android.app.Activity
 import android.app.AppOpsManager
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -17,10 +20,16 @@ import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -31,10 +40,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Mood
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,8 +53,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.common.InputImage
+import java.io.File
+import java.util.concurrent.Executors
 import com.yazh.shared.R
 import com.yazh.child.control.AppMonitorService
 import com.yazh.child.control.ChildDeviceAdminReceiver
@@ -61,6 +80,7 @@ import java.util.UUID
 
 class ChildMainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
+    private var mediaPlayer: MediaPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -93,7 +113,33 @@ class ChildMainActivity : ComponentActivity() {
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
     }
 
+    fun playBase64Audio(audioBase64: String, onDone: (() -> Unit)? = null, onError: () -> Unit) {
+        runCatching {
+            val bytes = Base64.decode(audioBase64, Base64.DEFAULT)
+            val tmpFile = File.createTempFile("yazh_voice_", ".mp3", cacheDir)
+            tmpFile.writeBytes(bytes)
+            mediaPlayer?.release()
+            mediaPlayer = MediaPlayer().apply {
+                setDataSource(tmpFile.absolutePath)
+                setOnCompletionListener {
+                    tmpFile.delete()
+                    onDone?.invoke()
+                }
+                setOnErrorListener { _, _, _ ->
+                    tmpFile.delete()
+                    onError()
+                    true
+                }
+                prepare()
+                start()
+            }
+        }.onFailure {
+            onError()
+        }
+    }
+
     override fun onDestroy() {
+        mediaPlayer?.release()
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()
@@ -153,6 +199,11 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
     var voiceTextFallback by remember { mutableStateOf("") }
     var handsFreeVoice by remember { mutableStateOf(true) }
     var celebrateData by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    var showQrScanner by remember { mutableStateOf(false) }
+    var showDoubtDialog by remember { mutableStateOf(false) }
+    var doubtLoading by remember { mutableStateOf(false) }
+    var aiBadgeText by remember { mutableStateOf("AI Study Buddy") }
+    var voiceModeBadge by remember { mutableStateOf("Voice Buddy") }
 
     fun showNotice(msg: String, isError: Boolean = false) {
         statusMessage = msg
@@ -261,14 +312,25 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
                 )
                 voiceConvId = res.conversationId
                 voiceHistory = voiceHistory + ChatTurnDto("assistant", res.replyText)
+                voiceModeBadge = if (res.voiceProvider == "elevenlabs_tts") "ElevenLabs Voice" else "Device Speech Fallback"
                 if (res.pointsAwarded > 0) {
                     celebrateData = res.pointsAwarded to "Answered by voice!"
                     refreshChildState()
                 }
-                activity.speak(res.replyText) {
+                val afterSpeech = {
                     if (fromMic && handsFreeVoice) {
                         runCatching { launchVoiceMic() }
                     }
+                }
+                val b64 = res.audioBase64
+                if (!b64.isNullOrBlank()) {
+                    activity.playBase64Audio(
+                        audioBase64 = b64,
+                        onDone = { afterSpeech() },
+                        onError = { activity.speak(res.replyText) { afterSpeech() } },
+                    )
+                } else {
+                    activity.speak(res.replyText) { afterSpeech() }
                 }
             }.onFailure {
                 showNotice(it.message ?: "Voice unavailable", isError = true)
@@ -297,10 +359,29 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
             .onFailure { showNotice("Speech recognition unavailable on this device", isError = true) }
     }
 
+    val cameraPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            showQrScanner = true
+        } else {
+            showNotice("Camera permission is required to scan the parent pairing QR code.", isError = true)
+        }
+    }
+
     LaunchedEffect(pairedChildId) {
         if (pairedChildId != null) {
             activity.startProtectionService()
             refreshChildState()
+            runCatching {
+                val ai = store.createApiClient().getAiStatus()
+                aiBadgeText = when {
+                    ai.activeMode == "emergent_live" -> "Emergent AI"
+                    ai.fallbackProvider == "gemini" -> "Gemini AI"
+                    ai.fallbackProvider == "openrouter" -> "OpenRouter AI"
+                    else -> "Offline Helper"
+                }
+            }
         }
     }
 
@@ -344,6 +425,17 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
                         label = { Text("Podium") },
                     )
                 }
+            }
+        },
+        floatingActionButton = {
+            if (pairedChildId != null) {
+                ExtendedFloatingActionButton(
+                    onClick = { showDoubtDialog = true },
+                    containerColor = SqueezeTokens.Accent,
+                    contentColor = SqueezeTokens.AccentInk,
+                    icon = { Icon(Icons.Rounded.ChatBubble, contentDescription = null) },
+                    text = { Text("Ask Doubt") },
+                )
             }
         },
     ) { padding ->
@@ -431,6 +523,20 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
                                 }.onFailure {
                                     showNotice("Pairing failed: ${it.message}", isError = true)
                                 }
+                            }
+                        },
+                    )
+                    SqueezeOutlineButton(
+                        text = "Scan Parent Pairing QR",
+                        onCreamCard = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            val granted = ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) ==
+                                PackageManager.PERMISSION_GRANTED
+                            if (granted) {
+                                showQrScanner = true
+                            } else {
+                                cameraPermLauncher.launch(Manifest.permission.CAMERA)
                             }
                         },
                     )
@@ -848,7 +954,10 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text("Bidirectional Voice Buddy", style = MaterialTheme.typography.titleMedium)
+                                    Column {
+                                        Text("Bidirectional Voice Buddy", style = MaterialTheme.typography.titleMedium)
+                                        Text(voiceModeBadge, style = MaterialTheme.typography.bodySmall, color = SqueezeTokens.Muted)
+                                    }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text("Loop", style = MaterialTheme.typography.bodyMedium)
                                         Switch(checked = handsFreeVoice, onCheckedChange = { handsFreeVoice = it })
@@ -942,4 +1051,187 @@ fun ChildAppRoot(activity: ChildMainActivity, store: ChildSessionStore) {
             onDismiss = { celebrateData = null },
         )
     }
+
+    if (showQrScanner) {
+        QrScannerDialog(
+            onDismiss = { showQrScanner = false },
+            onQrDetected = { raw ->
+                showQrScanner = false
+                val parsed = parsePairingQr(raw)
+                if (parsed == null) {
+                    showNotice("Invalid pairing QR code", isError = true)
+                } else {
+                    val (qrCode, qrUrl) = parsed
+                    if (!qrUrl.isNullOrBlank()) {
+                        serverUrl = qrUrl
+                        store.baseUrl = qrUrl
+                    }
+                    pairingCode = qrCode
+                    scope.launch {
+                        runCatching {
+                            val resp = store.createApiClient().pairDevice(
+                                DevicePairRequest(
+                                    code = qrCode,
+                                    deviceName = Build.MODEL ?: "Android Child",
+                                    isDeviceOwner = ChildDeviceAdminReceiver.isDeviceOwner(activity),
+                                )
+                            )
+                            store.accessToken = resp.accessToken
+                            store.refreshToken = resp.refreshToken
+                            store.childId = resp.childId
+                            pairedChildId = resp.childId
+                            showNotice("Paired via QR code")
+                        }.onFailure {
+                            showNotice("QR pairing failed: ${it.message}", isError = true)
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    if (showDoubtDialog) {
+        AlertDialog(
+            onDismissRequest = { showDoubtDialog = false },
+            title = { Text("Study Doubt Chat · $aiBadgeText") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (coachHistory.isEmpty()) {
+                            Text("Ask any homework or study question!", color = SqueezeTokens.Muted)
+                        } else {
+                            coachHistory.forEach { msg ->
+                                Text(
+                                    "${if (msg.role == "user") "You" else "Buddy"}: ${msg.text}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (msg.role == "user") SqueezeTokens.Accent else SqueezeTokens.Ink,
+                                )
+                            }
+                        }
+                    }
+                    if (doubtLoading) {
+                        Text("Thinking...", color = SqueezeTokens.Muted)
+                    }
+                    OutlinedTextField(
+                        value = coachQuestion,
+                        onValueChange = { coachQuestion = it },
+                        label = { Text("Type your study doubt") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !doubtLoading,
+                    onClick = {
+                        val cid = store.childId ?: return@TextButton
+                        val q = coachQuestion.trim()
+                        if (q.isEmpty()) return@TextButton
+                        val histPayload = coachHistory.takeLast(6)
+                        coachHistory = coachHistory + ChatTurnDto("user", q)
+                        coachQuestion = ""
+                        doubtLoading = true
+                        scope.launch {
+                            runCatching {
+                                val res = store.createApiClient().askCoach(cid, q, histPayload)
+                                coachHistory = coachHistory + ChatTurnDto("assistant", res.answer)
+                            }.onFailure {
+                                showNotice(it.message ?: "Doubt chat failed", isError = true)
+                            }
+                            doubtLoading = false
+                        }
+                    },
+                ) { Text("Ask") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDoubtDialog = false }) { Text("Close") }
+            },
+        )
+    }
+}
+
+private fun parsePairingQr(raw: String): Pair<String, String?>? {
+    val trimmed = raw.trim()
+    if (trimmed.startsWith("yazh://pair", ignoreCase = true)) {
+        val uri = Uri.parse(trimmed)
+        val code = uri.getQueryParameter("code")?.trim()?.uppercase().orEmpty()
+        val url = uri.getQueryParameter("url")?.trim()
+        return if (code.length in 4..12) code to url else null
+    }
+    val plain = trimmed.uppercase()
+    return if (plain.length in 4..12 && plain.all { it.isLetterOrDigit() }) plain to null else null
+}
+
+@Composable
+private fun QrScannerDialog(
+    onDismiss: () -> Unit,
+    onQrDetected: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var handled by remember { mutableStateOf(false) }
+    val executor = remember { Executors.newSingleThreadExecutor() }
+
+    DisposableEffect(Unit) {
+        onDispose { executor.shutdown() }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Scan Parent Pairing QR") },
+        text = {
+            Box(modifier = Modifier.fillMaxWidth().height(260.dp)) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        val previewView = PreviewView(ctx)
+                        val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
+                        cameraProviderFuture.addListener({
+                            val cameraProvider = cameraProviderFuture.get()
+                            val preview = Preview.Builder().build().also {
+                                it.surfaceProvider = previewView.surfaceProvider
+                            }
+                            val scanner = BarcodeScanning.getClient()
+                            val analysis = ImageAnalysis.Builder()
+                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                                .build()
+                            analysis.setAnalyzer(executor) { imageProxy ->
+                                val mediaImage = imageProxy.image
+                                if (mediaImage != null && !handled) {
+                                    val input = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+                                    scanner.process(input)
+                                        .addOnSuccessListener { barcodes ->
+                                            val raw = barcodes.firstOrNull()?.rawValue
+                                            if (!raw.isNullOrBlank() && !handled) {
+                                                handled = true
+                                                onQrDetected(raw)
+                                            }
+                                        }
+                                        .addOnCompleteListener { imageProxy.close() }
+                                } else {
+                                    imageProxy.close()
+                                }
+                            }
+                            runCatching {
+                                cameraProvider.unbindAll()
+                                cameraProvider.bindToLifecycle(
+                                    lifecycleOwner,
+                                    CameraSelector.DEFAULT_BACK_CAMERA,
+                                    preview,
+                                    analysis,
+                                )
+                            }
+                        }, ContextCompat.getMainExecutor(ctx))
+                        previewView
+                    },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }

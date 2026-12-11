@@ -8,11 +8,15 @@ from sqlalchemy.orm import Session
 from app.core.security import sign_unlock_grant, utc_now
 from app.models import (
     AuditLog,
+    Child,
     Device,
+    FamilyMember,
+    ParentNotification,
     PointLedger,
     RewardRule,
     UnlockGrant,
 )
+from app.services.push import command_bus
 
 
 def log_audit(
@@ -32,6 +36,66 @@ def log_audit(
             metadata_json=metadata or {},
         )
     )
+
+
+def create_parent_notification(
+    db: Session,
+    *,
+    child_id: UUID,
+    event_type: str,
+    title: str,
+    message: str,
+    entity_type: str = "",
+    entity_id: str = "",
+    dedup_key: str | None = None,
+) -> list[ParentNotification]:
+    """Create deduplicated in-app notifications for all guardians of a child and push over parent SSE."""
+    child = db.get(Child, child_id)
+    if not child:
+        return []
+    parent_ids: list[UUID] = [child.parent_id]
+    for row in db.query(FamilyMember.user_id).filter(FamilyMember.child_id == child_id).all():
+        if row[0] not in parent_ids:
+            parent_ids.append(row[0])
+
+    created: list[ParentNotification] = []
+    for pid in parent_ids:
+        scoped_dedup = f"{dedup_key}:{pid}" if dedup_key else None
+        if scoped_dedup:
+            exists = (
+                db.query(ParentNotification.id)
+                .filter(ParentNotification.dedup_key == scoped_dedup)
+                .first()
+            )
+            if exists:
+                continue
+        notif = ParentNotification(
+            parent_id=pid,
+            child_id=child_id,
+            event_type=event_type,
+            title=title[:160],
+            message=message,
+            entity_type=entity_type,
+            entity_id=str(entity_id or ""),
+            dedup_key=scoped_dedup,
+            is_read=False,
+        )
+        db.add(notif)
+        db.flush()
+        created.append(notif)
+        command_bus.publish_parent(
+            pid,
+            {
+                "id": str(notif.id),
+                "child_id": str(child_id),
+                "event_type": event_type,
+                "title": notif.title,
+                "message": notif.message,
+                "entity_type": entity_type,
+                "entity_id": notif.entity_id,
+            },
+        )
+    return created
 
 
 def get_points_balance(db: Session, child_id: UUID) -> int:

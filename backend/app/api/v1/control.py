@@ -18,6 +18,7 @@ from app.db.session import get_db
 from app.models import (
     Device,
     DeviceCommand,
+    ParentNotification,
     RestrictedApp,
     SafetyEvent,
     UnlockGrant,
@@ -37,7 +38,12 @@ from app.schemas.common import (
     RewardRuleUpdateRequest,
     UnlockGrantResponse,
 )
-from app.services.policy import get_or_create_reward_rule, issue_unlock_grant, log_audit
+from app.services.policy import (
+    create_parent_notification,
+    get_or_create_reward_rule,
+    issue_unlock_grant,
+    log_audit,
+)
 from app.services.push import command_bus, dispatch_device_push
 
 router = APIRouter(tags=["control"])
@@ -304,6 +310,15 @@ def device_heartbeat(
                 details=body.tamper_reason or "Permission revocation or tamper attempt detected",
             )
         )
+        create_parent_notification(
+            db,
+            child_id=device.child_id,
+            event_type="safety_alert",
+            title="Tamper / Permission Alert",
+            message=body.tamper_reason or "Permission revocation or tamper attempt detected on child device.",
+            entity_type="safety_event",
+            entity_id=str(device.id),
+        )
         db.query(UnlockGrant).filter(
             UnlockGrant.child_id == device.child_id,
             UnlockGrant.revoked.is_(False),
@@ -362,3 +377,102 @@ def device_heartbeat(
         reward_rule=RewardRuleResponse.model_validate(rule),
         pending_commands=cmd_responses,
     )
+
+
+@router.get("/notifications")
+def list_parent_notifications(
+    parent: User = Depends(require_parent),
+    db: Session = Depends(get_db),
+):
+    rows = (
+        db.query(ParentNotification)
+        .filter(ParentNotification.parent_id == parent.id)
+        .order_by(ParentNotification.created_at.desc())
+        .limit(50)
+        .all()
+    )
+    unread = sum(1 for r in rows if not r.is_read)
+    return {
+        "unread_count": unread,
+        "notifications": [
+            {
+                "id": str(r.id),
+                "child_id": str(r.child_id),
+                "event_type": r.event_type,
+                "title": r.title,
+                "message": r.message,
+                "entity_type": r.entity_type,
+                "entity_id": r.entity_id,
+                "is_read": r.is_read,
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.post("/notifications/{notification_id}/read")
+def mark_notification_read(
+    notification_id: UUID,
+    parent: User = Depends(require_parent),
+    db: Session = Depends(get_db),
+):
+    notif = db.get(ParentNotification, notification_id)
+    if not notif or notif.parent_id != parent.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification not found")
+    notif.is_read = True
+    db.commit()
+    return {"id": str(notif.id), "is_read": True}
+
+
+@router.post("/notifications/read-all")
+def mark_all_notifications_read(
+    parent: User = Depends(require_parent),
+    db: Session = Depends(get_db),
+):
+    db.query(ParentNotification).filter(
+        ParentNotification.parent_id == parent.id,
+        ParentNotification.is_read.is_(False),
+    ).update({"is_read": True})
+    db.commit()
+    return {"updated": True}
+
+
+@router.get("/notifications/events")
+async def stream_parent_notifications(
+    request: Request,
+    token: str | None = Query(default=None),
+):
+    """Server-Sent Events stream for real-time parent notification delivery."""
+    raw_token = token
+    if not raw_token:
+        auth_header = request.headers.get("authorization", "")
+        if auth_header.lower().startswith("bearer "):
+            raw_token = auth_header[7:]
+    if not raw_token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing token")
+    try:
+        payload = decode_access_token(raw_token)
+    except jwt.PyJWTError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token") from exc
+    if payload.get("role") != "parent" or not payload.get("sub"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Parent token required")
+
+    parent_id = UUID(payload["sub"])
+    queue = command_bus.subscribe_parent(parent_id)
+
+    async def event_generator():
+        try:
+            yield "event: connected\ndata: {}\n\n"
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    evt = await asyncio.wait_for(queue.get(), timeout=20.0)
+                    yield f"event: notification\ndata: {json.dumps(evt)}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+        finally:
+            command_bus.unsubscribe_parent(parent_id, queue)
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")

@@ -71,6 +71,8 @@ data class PairingCodeResponse(
     val code: String,
     @SerialName("child_id") val childId: String,
     @SerialName("expires_at") val expiresAt: String,
+    @SerialName("qr_payload") val qrPayload: String = "",
+    @SerialName("qr_svg") val qrSvg: String = "",
 )
 
 @Serializable
@@ -502,4 +504,34 @@ data class VoiceTurnResponse(
     @SerialName("points_awarded") val pointsAwarded: Int = 0,
     @SerialName("flagged_safety") val flaggedSafety: Boolean = false,
     @SerialName("suggested_action") val suggestedAction: String? = null,
+    @SerialName("voice_provider") val voiceProvider: String = "local_browser_speech",
+    @SerialName("audio_base64") val audioBase64: String? = null,
+    @SerialName("audio_mime") val audioMime: String? = null,
+)
+
+@Serializable
+data class ParentNotificationDto(
+    val id: String,
+    @SerialName("child_id") val childId: String,
+    @SerialName("event_type") val eventType: String,
+    val title: String,
+    val message: String,
+    @SerialName("entity_type") val entityType: String = "",
+    @SerialName("entity_id") val entityId: String = "",
+    @SerialName("is_read") val isRead: Boolean = false,
+    @SerialName("created_at") val createdAt: String = "",
+)
+
+@Serializable
+data class ParentNotificationsResponse(
+    @SerialName("unread_count") val unreadCount: Int = 0,
+    val notifications: List<ParentNotificationDto> = emptyList(),
+)
+
+@Serializable
+data class AiProviderStatusDto(
+    @SerialName("active_mode") val activeMode: String = "deterministic_offline",
+    @SerialName("fallback_provider") val fallbackProvider: String = "none",
+    @SerialName("fallback_configured") val fallbackConfigured: Boolean = false,
+    @SerialName("emergent_configured") val emergentConfigured: Boolean = false,
 )

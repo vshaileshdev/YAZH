@@ -1,7 +1,11 @@
+import io
 from datetime import datetime, time as dt_time, timedelta, timezone
+from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+import qrcode
+import qrcode.image.svg
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
@@ -134,6 +138,7 @@ def list_children(parent: User = Depends(require_parent), db: Session = Depends(
 @router.post("/{child_id}/pairing-code", response_model=PairingCodeResponse)
 def create_pairing_code(
     child_id: UUID,
+    request: Request,
     parent: User = Depends(require_parent),
     db: Session = Depends(get_db),
 ):
@@ -149,7 +154,22 @@ def create_pairing_code(
         )
     )
     db.commit()
-    return PairingCodeResponse(code=code, child_id=child_id, expires_at=expires_at)
+    base_url = str(request.base_url).rstrip("/")
+    qr_payload = f"yazh://pair?code={code}&url={quote(base_url, safe='')}"
+    qr = qrcode.QRCode(version=None, box_size=8, border=2)
+    qr.add_data(qr_payload)
+    qr.make(fit=True)
+    img = qr.make_image(image_factory=qrcode.image.svg.SvgPathImage)
+    buf = io.BytesIO()
+    img.save(buf)
+    qr_svg = buf.getvalue().decode("utf-8")
+    return PairingCodeResponse(
+        code=code,
+        child_id=child_id,
+        expires_at=expires_at,
+        qr_payload=qr_payload,
+        qr_svg=qr_svg,
+    )
 
 
 @router.get("/{child_id}/overview", response_model=ChildOverviewResponse)

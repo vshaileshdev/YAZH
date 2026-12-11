@@ -274,4 +274,18 @@ class YazhApiClient(
 
     suspend fun voiceTurn(childId: String, req: VoiceTurnRequest): VoiceTurnResponse =
         json.decodeFromString(execute("POST", "/api/v1/children/$childId/voice/turn", json.encodeToString(req)))
+
+    suspend fun getAiStatus(): AiProviderStatusDto =
+        json.decodeFromString(execute("GET", "/api/v1/auth/ai-status", null, false))
+
+    suspend fun listParentNotifications(): ParentNotificationsResponse =
+        json.decodeFromString(execute("GET", "/api/v1/notifications"))
+
+    suspend fun markNotificationRead(notificationId: String) {
+        execute("POST", "/api/v1/notifications/$notificationId/read")
+    }
+
+    suspend fun markAllNotificationsRead() {
+        execute("POST", "/api/v1/notifications/read-all")
+    }
 }
